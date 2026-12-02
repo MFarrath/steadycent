@@ -3011,8 +3011,12 @@ function byokClient(k){
         body:JSON.stringify({model,max_tokens:8192,messages:[{role:'user',content:[...imgs.map(i=>({type:'image',source:{type:'base64',media_type:i.type,data:i.data}})),{type:'text',text:prompt}]}]})});
       text=(d&&d.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
     }else if(k==='gemini'){
-      const d=await aiFetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},
-        body:JSON.stringify({contents:[{role:'user',parts:[...imgs.map(i=>({inline_data:{mime_type:i.type,data:i.data}})),{text:prompt}]}],generationConfig:json?{responseMimeType:'application/json'}:{}})});
+      const gurl='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';
+      const gbody=think=>JSON.stringify({contents:[{role:'user',parts:[...imgs.map(i=>({inline_data:{mime_type:i.type,data:i.data}})),{text:prompt}]}],
+        generationConfig:Object.assign(json?{responseMimeType:'application/json'}:{},think?{thinkingConfig:{thinkingLevel:o.modelTier==='quick'?'minimal':'low'}}:{})}); // reading receipts needs little "thinking": much faster
+      const gh={'content-type':'application/json','x-goog-api-key':key};
+      let d;try{d=await aiFetch(gurl,{method:'POST',headers:gh,body:gbody(true)})}
+      catch(e){if(e&&(e.code==='error'||e.code==='model')&&e.status===400)d=await aiFetch(gurl,{method:'POST',headers:gh,body:gbody(false)});else throw e}
       text=((d&&d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(x=>x.text||'').join('');
     }else{
       const d=await aiFetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+key},
@@ -3035,11 +3039,11 @@ const aiErrText=(c,who)=>c==='bad_key'?who+' didn’t accept that key. Check it 
   :c==='timeout'?who+' took too long to answer. Try again.'
   :c==='network'?'Couldn’t reach '+who+'. Check your internet connection and that the key is correct.'
   :'Couldn’t reach '+who+'. Try again in a moment.';
-async function checkKey(k,key){ // throws {code} if the key doesn't work
-  if(k==='chatgpt') await aiFetch('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+key}}); // gives a readable error for a wrong key
-  const keep=aiKeys();setAiKey(k,key);
-  try{const out=await byokClient(k)('Reply with the single word: ready',{modelTier:'quick'});if(!out||!out.text)throw{code:'error'}}
-  catch(e){const o=keep;try{localStorage.setItem(AKEY,JSON.stringify(o))}catch(_){}throw e}
+async function checkKey(k,key){ // throws {code} if the key doesn't work. Quick: asks the service to list its models instead of writing a reply
+  if(k==='chatgpt') await aiFetch('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+key}});
+  else if(k==='gemini') await aiFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',{headers:{'x-goog-api-key':key}});
+  else await aiFetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}});
+  setAiKey(k,key);
 }
 let aiStatus='',aiKeyFor=null;
 function renderAI(){
