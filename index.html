@@ -693,10 +693,13 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
               <h3 id="aiKeyH">Add your key</h3>
               <p id="aiKeyHelp"></p>
               <label class="f"><span id="aiKeyL">API key</span><input id="aiKeyIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here"></label>
+              <p id="aiKeyDet" hidden style="margin:-4px 0 8px;font-weight:700;color:var(--brand)"></p>
+              <button type="button" class="addreg" id="aiKeyPaste" hidden style="width:100%;margin:0 0 10px">Paste from clipboard</button>
               <p id="aiKeyNote">You pay that company directly for what you use, usually a few cents per receipt. Setting a monthly spending limit in their dashboard is a good idea. Your key stays on this device, isn’t included in backup files, and is only ever sent to that company.</p>
               <div class="reading err" id="aiKeyMsg" hidden style="margin:0 0 8px"></div>
               <div class="krow"><button type="button" class="save" id="aiKeySave">Save and turn on</button><button type="button" class="addreg" id="aiKeyCancel">Cancel</button></div>
             </div>
+            <button type="button" class="addreg" id="aiQuickBtn" hidden style="width:100%;margin-top:8px">Already have an AI key? Paste it</button>
             <div class="krow" id="aiKeyMgr" hidden style="display:flex;gap:8px;margin-top:8px"><button type="button" class="addreg" id="aiKeyChange" style="flex:1;margin:0">Change key</button><button type="button" class="addreg" id="aiKeyRemove" style="flex:1;margin:0">Remove key</button></div>
             <button type="button" class="addreg" id="aiTest" style="width:100%;margin-top:8px">Check connection</button>
             <div class="reading" id="aiStatus" hidden style="margin:10px 0 0"></div>
@@ -2962,6 +2965,8 @@ const BYOK={
   chatgpt:{n:'ChatGPT',co:'OpenAI',get:'https://platform.openai.com/api-keys',getTxt:'platform.openai.com',models:{quick:'gpt-6-luna',default:'gpt-6.1-terra'}}
 };
 const AKEY='steadycent-aikeys'; // this device only; never in backups
+const cleanKey=s=>String(s||'').trim().replace(/^["'`]+|["'`]+$/g,'').replace(/\s+/g,'');
+const detectKey=s=>/^sk-ant-/.test(s)?'anthropic':/^AIza[0-9A-Za-z_\-]{20,}$/.test(s)?'gemini':/^sk-[A-Za-z0-9_\-]{16,}/.test(s)?'chatgpt':null; // works out whose key it is
 const aiKeys=()=>{try{return JSON.parse(localStorage.getItem(AKEY)||'{}')||{}}catch(e){return {}}};
 const aiKey=k=>aiKeys()[k]||'';
 const setAiKey=(k,v)=>{const o=aiKeys();if(v)o[k]=v;else delete o[k];try{localStorage.setItem(AKEY,JSON.stringify(o))}catch(e){}};
@@ -3042,8 +3047,13 @@ function renderAI(){
   $('#aiRows').innerHTML=aiProviders().map(p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">coming later</em>':''}</b><small>${esc(p.d)}</small></span></button>`).join('');
   $('#aiTest').hidden=cur==='off'||!!aiKeyFor;
   $('#aiKeyMgr').hidden=!BYOK[cur]||!!aiKeyFor;
+  $('#aiQuickBtn').hidden=!STANDALONE||!!aiKeyFor;
+  $('#aiKeyPaste').hidden=!(navigator.clipboard&&navigator.clipboard.readText);
   const kb=$('#aiKeyBox');kb.hidden=!aiKeyFor;
-  if(aiKeyFor){const P=BYOK[aiKeyFor];
+  if(aiKeyFor==='auto'){
+    $('#aiKeyH').textContent='Connect your AI key';$('#aiKeyL').textContent='API key';
+    $('#aiKeyHelp').textContent='Paste a key from Claude (Anthropic), Google Gemini or ChatGPT (OpenAI). SteadyCent works out which one it is.';
+  }else if(aiKeyFor){const P=BYOK[aiKeyFor];
     $('#aiKeyH').textContent='Connect '+P.n;$('#aiKeyL').textContent=P.co+' API key';
     $('#aiKeyHelp').innerHTML='Create a key at <a href="'+P.get+'" target="_blank" rel="noopener">'+P.getTxt+'</a> (you may need to add a payment method there), then paste it below.';}
   {const off=cur==='off';$('#aiBen').classList.toggle('off',off);$('#aiBenH').textContent=off?'With AI turned off, you’ll miss out on:':'What AI does in SteadyCent';}
@@ -3051,7 +3061,12 @@ function renderAI(){
   const st=$('#aiStatus');st.hidden=!aiStatus;st.className='reading'+(/^✓/.test(aiStatus)?' ok':' err');st.textContent=aiStatus;
 }
 function keyMsg(m){const e=$('#aiKeyMsg');e.hidden=!m;e.textContent=m||''}
-function openKeyBox(k){aiKeyFor=k;aiStatus='';keyMsg('');$('#aiKeyIn').value='';renderAI();setTimeout(()=>$('#aiKeyIn').focus(),50)}
+function showDet(){const k=detectKey(cleanKey($('#aiKeyIn').value)),d=$('#aiKeyDet');d.hidden=!k;d.textContent=k?'✓ Recognised: '+BYOK[k].n+' key':''}
+function openKeyBox(k){aiKeyFor=k;aiStatus='';keyMsg('');$('#aiKeyIn').value='';showDet();renderAI();setTimeout(()=>$('#aiKeyIn').focus(),50)}
+$('#aiKeyIn').addEventListener('input',()=>{keyMsg('');showDet()});
+$('#aiQuickBtn').onclick=()=>openKeyBox('auto');
+$('#aiKeyPaste').onclick=async()=>{try{const t=await navigator.clipboard.readText();$('#aiKeyIn').value=cleanKey(t);showDet();keyMsg(t&&t.trim()?'':'Nothing to paste. Copy your key first.')}
+  catch(e){keyMsg('Couldn’t read the clipboard. Tap and hold in the box above, then choose Paste.')}};
 $('#aiToggle').onclick=()=>{const open=$('#aiPanel').hidden;$('#aiPanel').hidden=!open;$('#aiToggle').setAttribute('aria-expanded',String(open))};
 $('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b||b.disabled)return;const k=b.dataset.ai;
   if(BYOK[k]&&STANDALONE&&!aiKey(k)){openKeyBox(k);return}
@@ -3059,8 +3074,10 @@ $('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-
   aiStatus='';try{await savePrefs({ai:k})}catch(err){toast('Couldn’t save. Try again.');return}renderAI();renderCoachBtn();toast(k==='off'?'AI turned off':'Using '+aiProviders().find(p=>p.k===k).n)});
 $('#aiKeyCancel').onclick=()=>{aiKeyFor=null;keyMsg('');renderAI()};
 $('#aiKeySave').onclick=async()=>{
-  const k=aiKeyFor,key=$('#aiKeyIn').value.trim(),btn=$('#aiKeySave');if(!k)return;
+  const key=cleanKey($('#aiKeyIn').value),btn=$('#aiKeySave');if(!aiKeyFor)return;
+  const k=detectKey(key)||(aiKeyFor==='auto'?null:aiKeyFor);
   if(key.length<20){keyMsg('That doesn’t look like a complete key. Copy the whole key and paste it again.');return}
+  if(!k){keyMsg('That doesn’t look like a Claude, Gemini or ChatGPT key. Check you copied the API key itself.');return}
   keyMsg('');btn.disabled=true;btn.textContent='Checking key…';
   try{await checkKey(k,key);await savePrefs({ai:k});aiKeyFor=null;$('#aiKeyIn').value='';aiStatus='✓ '+BYOK[k].n+' is connected and ready to read your receipts.';renderAI();renderCoachBtn();toast('Using '+BYOK[k].n)}
   catch(err){keyMsg(aiErrText(err&&err.code,BYOK[k].n))}
