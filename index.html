@@ -1726,13 +1726,50 @@ $('#del').onclick=async()=>{
 // ---------- reading photos and PDFs ----------
 const toBlob=(c,q)=>new Promise(res=>c.toBlob(res,'image/jpeg',q));
 function thumbOf(src,w,h){const s=Math.min(1,640/Math.max(w,h));const t=document.createElement('canvas');t.width=Math.round(w*s);t.height=Math.round(h*s);t.getContext('2d').drawImage(src,0,0,t.width,t.height);return t.toDataURL('image/jpeg',.55)}
-async function shrink(file,max,q){
+// Photos sent to the AI are kept small but readable: cropped to the receipt, black and white with extra contrast,
+// about 0.85 megapixels, and long receipts split into overlapping pieces no longer than 1,568px (what the AIs read best).
+function findPaper(bmp){ // the receipt is the big bright area; null when unsure (then the whole photo is used)
+  const S=Math.min(1,320/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*S)),h=Math.max(1,Math.round(bmp.height*S));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(bmp,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,L=new Uint8Array(w*h),hist=new Uint32Array(256),n=w*h;
+  for(let i=0,j=0;i<d.length;i+=4,j++){const v=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;L[j]=v;hist[v]++}
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0,th=128;
+  for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*hist[t];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;th=t}}
+  const run=(len,frac)=>{let bs=0,bl=0,cs=0,cl=0;for(let i=0;i<len;i++){if(frac(i)>0.35){if(!cl)cs=i;cl++;if(cl>bl){bl=cl;bs=cs}}else cl=0}return[bs,bl]};
+  const [x0,xl]=run(w,i=>{let k=0;for(let y=0;y<h;y++)if(L[y*w+i]>th)k++;return k/h});if(!xl)return null;
+  const [y0,yl]=run(h,j=>{let k=0;for(let i=x0;i<x0+xl;i++)if(L[j*w+i]>th)k++;return k/xl});if(!yl)return null;
+  const area=(xl*yl)/n;if(area>0.92||area<0.04)return null;
+  const m=0.02,X=Math.max(0,x0/w-m),Y=Math.max(0,y0/h-m),W=Math.min(1-X,xl/w+2*m),H=Math.min(1-Y,yl/h+2*m);
+  return{x:Math.round(X*bmp.width),y:Math.round(Y*bmp.height),w:Math.round(W*bmp.width),h:Math.round(H*bmp.height)};
+}
+function toGray(c){ // black and white, stretched so faint print stays dark and paper stays white
+  const x=c.getContext('2d'),im=x.getImageData(0,0,c.width,c.height),d=im.data,n=d.length/4,hist=new Uint32Array(256),L=new Uint8ClampedArray(n);
+  for(let i=0,j=0;i<d.length;i+=4,j++){const v=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;L[j]=v;hist[v]++}
+  let lo=0,hi=255,a=0;for(;lo<255;lo++){a+=hist[lo];if(a>n*0.01)break}a=0;for(;hi>0;hi--){a+=hist[hi];if(a>n*0.01)break}
+  const k=hi>lo+10?255/(hi-lo):1;
+  for(let i=0,j=0;i<d.length;i+=4,j++){const v=Math.max(0,Math.min(255,(L[j]-lo)*k));d[i]=d[i+1]=d[i+2]=v}
+  x.putImageData(im,0,0);
+}
+async function piecesOf(c,q){ // split a tall (or wide) image into overlapping parts no longer than 1,568px
+  const MAX=1568,OV=48,tall=c.height>=c.width,len=tall?c.height:c.width;
+  if(len<=MAX)return[await toBlob(c,q)];
+  const k=Math.ceil((len-OV)/(MAX-OV)),step=Math.ceil((len-OV)/k),out=[];
+  for(let i=0;i<k;i++){const a=i*step,l=Math.min(len-a,step+OV),p=document.createElement('canvas');
+    p.width=tall?c.width:l;p.height=tall?l:c.height;p.getContext('2d').drawImage(c,tall?0:a,tall?a:0,p.width,p.height,0,0,p.width,p.height);
+    const b=await toBlob(p,q);if(b)out.push(b)}
+  return out;
+}
+async function shrink(file,budget=0.85e6,q=0.6){
   try{
     const bmp=await createImageBitmap(file);
-    const s=Math.min(1,max/Math.max(bmp.width,bmp.height));
-    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
-    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
-    return{blobs:[await toBlob(c,q)||file],thumb:thumbOf(c,c.width,c.height),text:''};
+    let sx=0,sy=0,sw=bmp.width,sh=bmp.height;const r=findPaper(bmp);if(r){sx=r.x;sy=r.y;sw=r.w;sh=r.h}
+    const s=Math.min(1,Math.sqrt(budget/(sw*sh)));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*s));c.height=Math.max(1,Math.round(sh*s));
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bmp,sx,sy,sw,sh,0,0,c.width,c.height);
+    const thumb=thumbOf(c,c.width,c.height); // colour thumbnail for the app
+    toGray(c);
+    const blobs=await piecesOf(c,q);
+    return{blobs:blobs.length?blobs:[file],thumb,text:''};
   }catch(e){return{blobs:[file],thumb:'',text:''}}
 }
 let pdfLib=null;
@@ -1756,8 +1793,8 @@ async function readPdf(file){
       const c=document.createElement('canvas');c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);
       const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
       await page.render({canvasContext:ctx,viewport:v}).promise;
-      const b=await toBlob(c,.85);if(b) blobs.push(b);
       if(p===1) thumb=thumbOf(c,c.width,c.height);
+      toGray(c);const b=await toBlob(c,.65);if(b) blobs.push(b);
     }
   }
   return{blobs,thumb,text:text.replace(/[ \t]+/g,' ').slice(0,15000)};
@@ -1768,7 +1805,7 @@ Return ONLY a JSON object, no prose:
 For a receipt: total is the final amount paid including any tax (GST, VAT or sales tax); date is the purchase date. For an invoice or bill: merchant is the company (e.g. the power or phone company), total is the amount due for this bill including GST (not any previous balance or overdue amounts unless they are part of what is due), date is the bill or invoice date; items are the main charge lines, at most 15.
 Give every item its own category (a supermarket receipt can hold groceries plus shopping such as electronics or homewares, or health items such as medicine). The overall "category" is the one with the most money spent. Item prices are the line totals as charged; show discounts as negative prices.
 Category guide: groceries = supermarkets, butchers, bakeries for home; eating_out = cafes, restaurants, takeaways, bars; entertainment = cinema, concerts, events, games, streaming, books, hobbies; travel = flights, accommodation, tours, rental cars; transport = fuel, parking, buses, trains, taxis, rideshare; shopping = clothing, electronics, homewares, gifts; housing = mortgage, rent, rates, body corporate, home repairs; bills = power, gas, water, phone, internet, insurance; health = pharmacy, doctor, dentist, gym; other = anything else.${catGuide()}
-${DMY?'Local documents usually print dates as DD/MM/YYYY.':'Local documents usually print dates as MM/DD/YYYY.'} Keep at most 40 items. If it is not a receipt, invoice or bill, return {"error":"not a receipt"}.${text&&text.trim().length>40?'\n\nText extracted from the PDF (use it as the main source; the page images are for layout):\n'+text:''}`;
+${DMY?'Local documents usually print dates as DD/MM/YYYY.':'Local documents usually print dates as MM/DD/YYYY.'} Keep at most 40 items. If there are several images of one receipt, they are consecutive pieces from top to bottom that overlap by a line or two: read them as one receipt and don't count the overlapping lines twice. If it is not a receipt, invoice or bill, return {"error":"not a receipt"}.${text&&text.trim().length>40?'\n\nText extracted from the PDF (use it as the main source; the page images are for layout):\n'+text:''}`;
 async function processFile(f){
   const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
   const id=newId();
@@ -1783,7 +1820,7 @@ async function processFile(f){
   const steps=[];const later=(ms,t)=>steps.push(setTimeout(()=>{if(editing&&editing.id===id&&rd.classList.contains('scanning'))say(t)},ms));
   const stopFx=()=>{steps.forEach(clearTimeout);sheetEl.classList.remove('scanfx');rd.classList.remove('scanning')};
   let src;
-  try{src=isPdf?await readPdf(f):await shrink(f,1600,.85)}
+  try{src=isPdf?await readPdf(f):await shrink(f)}
   catch(e){src=null}
   if(!editing||editing.id!==id){stopFx();return}
   if(!src){stopFx();rd.className='reading err';rd.textContent='Couldn’t open that PDF. It may be password-protected. Fill in the details below.';setTimeout(()=>$('#fMerchant').focus(),50);return}
