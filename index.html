@@ -625,7 +625,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <header><span class="brand sm" aria-label="SteadyCent"><svg class="logomark" viewBox="0 0 40 44" aria-hidden="true"><circle cx="20" cy="18" r="16" fill="#64E4A7"/><path d="M25.6 12.6a7.4 7.4 0 1 0 0 10.8" fill="none" stroke="#252E37" stroke-width="3.2" stroke-linecap="round"/><path d="M20 7.2v21.6" stroke="#252E37" stroke-width="2.6" stroke-linecap="round"/><rect x="5" y="38.5" width="30" height="2.8" rx="1.4" fill="currentColor" opacity=".9"/></svg><span aria-hidden="true">Steady<em>Cent</em></span></span></header>
     <div class="pgrow"><button type="button" class="back" id="setClose" aria-label="Back to budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><h1 class="pgtitle" id="setH">Settings</h1></div>
     <p class="status" id="setStatus"></p>
-    <section class="card" aria-labelledby="sgDrv">
+    <section class="card only-claude" aria-labelledby="sgDrv">
       <h2 id="sgDrv" class="hic"><svg class="hicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.5 9.2 4.7 4.7 0 0 0 7 18.5z"/><path d="M12 15.5v-5M9.8 12.6 12 10.4l2.2 2.2"/></svg><span>Google Drive backup</span> <span id="drvSum" hidden></span></h2>
       <div id="drvOff">
         <p style="margin:0 0 10px">Keep a copy of everything (receipts, bills, pay, regular payments and bank imports, plus your receipt photos and PDF bills) in a <b>SteadyCent</b> folder in your Google Drive.</p>
@@ -669,7 +669,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
       <h2 id="sgData">Your data</h2>
       <div class="srows">
         <div class="aiFold" id="aiFold">
-          <button type="button" id="aiToggle" aria-expanded="false" aria-controls="aiPanel"><span><b>AI assistant</b><small>Scans receipts, reads statements, gives money tips</small></span><span class="aiCur"><em id="aiCurName">Claude</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>
+          <button type="button" id="aiToggle" aria-expanded="false" aria-controls="aiPanel"><span><b>AI assistant</b><small>Scans receipts, reads statements, gives money tips</small></span><span class="aiCur"><em id="aiCurName">No AI</em><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></button>
           <div id="aiPanel" hidden>
             <div class="aiben" id="aiBen">
               <p class="aibenH" id="aiBenH">What AI does in SteadyCent</p>
@@ -1193,7 +1193,7 @@ const ymShort=ym=>ymDate(ym).toLocaleString(LOC,{month:'short'});
 const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const use=n=>(window.claude&&window.claude.use)?window.claude.use(n).catch(()=>null):Promise.resolve(null);
 
-const STANDALONE=false; // set to true by the iPhone build
+const STANDALONE=/(^|\.)(github\.io|steadycent\.com)$/.test(location.hostname); // public web version (and later the iPhone build): no Claude account features
 let dataReady=false;
 // new entries default to the month being viewed (same day of month, capped at its last day); today if viewing this month
 function defaultDate(){const t=today();if(cycOn()){const c=cycView();return t>=c.a&&t<=c.b?t:c.b<t?c.b:c.a}if(view===t.slice(0,7)||view>t.slice(0,7))return t;const [y,m]=view.split('-').map(Number),last=new Date(y,m,0).getDate();return view+'-'+pad(Math.min(+t.slice(8,10),last))}
@@ -2941,12 +2941,12 @@ $('#subAlert').onclick=openSubs;
 // Today only Claude (through the viewer's Claude account) can be reached from here;
 // the full app will add Gemini and ChatGPT behind the same aiClient() call.
 const AI_PROVIDERS=[
-  {k:'claude',n:'Claude',d:'Reads receipts and bills and sorts categories, through your Claude account. Nothing else to set up.'},
+  {k:'claude',n:'Claude',soon:STANDALONE,d:STANDALONE?'Coming in the full app, with your own key.':'Reads receipts and bills and sorts categories, through your Claude account. Nothing else to set up.'},
   {k:'gemini',n:'Google Gemini',soon:true,d:'Coming in the full app.'},
   {k:'chatgpt',n:'ChatGPT',soon:true,d:'Coming in the full app.'},
   {k:'off',n:'No AI',d:'Type receipt details yourself. Bank imports use the built-in rules only.'}
 ];
-const aiChoice=()=>{const v=prefsDoc().ai;return v==='off'?'off':'claude'};
+const aiChoice=()=>{const v=prefsDoc().ai;return (v==='claude'&&!STANDALONE)?'claude':'off'}; // AI is off until the person turns it on
 const aiOn=()=>aiChoice()!=='off';
 async function aiClient(){if(aiChoice()==='claude')return use('sample');return null}
 let aiStatus='';
@@ -2977,7 +2977,16 @@ function renderLocalBk(){let t=null;try{t=localStorage.getItem(LBK)}catch(e){}
 function lbMsg(m,err){const el=$('#lbMsg');el.hidden=!m;el.className='reading'+(err?' err':'');el.textContent=m||''}
 async function deliverBackup(json,name,type='application/json'){
   const dl=await use('downloads');
-  if(!dl)throw{message:'Saving files isn’t available here. Open the app from your Claude account in a browser to save files.'};
+  if(!dl){
+    // public web version: iPhone Share sheet (Save to Files, AirDrop, email…), else a normal download
+    const file=new File([json],name,{type});
+    if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:name});return 'saved'}
+      catch(e){if(e&&e.name==='AbortError')return 'cancelled';if(e&&e.name==='NotAllowedError')throw{code:'needs_tap'}} // tap again once encrypting is done
+    }
+    try{const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return 'saved'}
+    catch(e){throw{message:'Couldn’t save the file. Try again.'}}
+  }
   try{await dl.save({filename:name,data:new Blob([json],{type})});return 'saved'}
   catch(e){const c=e&&e.code;if(c==='declined')return 'cancelled';
     throw{message:c==='host_unavailable'?'This app can’t save files here. Open your budget in a browser or on a computer to save files.':c==='rate_limited'?'A save is already waiting for you to confirm.':'Couldn’t save the file. Try again.'}}
