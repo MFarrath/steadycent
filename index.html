@@ -264,6 +264,12 @@ body.locked{overflow:hidden}
 .airow.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--sea))}
 .airow:disabled{opacity:.75}
 .airow .t{display:grid;line-height:1.3}.airow b{font-weight:700}.airow small{font-size:0.7647rem;color:var(--soft)}
+.aikey{margin-top:10px;padding:12px;border-radius:14px;background:var(--sea);border:1px solid var(--line)}
+.aikey h3{margin:0 0 6px;font-size:0.9412rem}
+.aikey p{margin:0 0 10px;font-size:0.7647rem;color:var(--soft);line-height:1.45}
+.aikey p a{color:var(--brand);font-weight:700}
+.aikey .krow{display:flex;gap:8px;margin-top:8px}
+.aikey .krow button{flex:1;margin:0}
 .airow .tick{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:0.8235rem;font-weight:800;flex:none}
 .airow.on .tick{background:var(--brand);border-color:var(--brand);color:#fff}
 .soon{font-style:normal;font-size:0.6471rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--line);color:var(--ink);margin-left:4px;vertical-align:2px}
@@ -683,6 +689,15 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
               <p class="aiPriv">Only what’s needed is shared: the receipt or statement you’re reading, or summaries of your spending for tips. Nothing is sent when you choose No AI.</p>
             </div>
             <div class="airows" id="aiRows"></div>
+            <div class="aikey" id="aiKeyBox" hidden>
+              <h3 id="aiKeyH">Add your key</h3>
+              <p id="aiKeyHelp"></p>
+              <label class="f"><span id="aiKeyL">API key</span><input id="aiKeyIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here"></label>
+              <p id="aiKeyNote">You pay that company directly for what you use, usually a few cents per receipt. Setting a monthly spending limit in their dashboard is a good idea. Your key stays on this device, isn’t included in backup files, and is only ever sent to that company.</p>
+              <div class="reading err" id="aiKeyMsg" hidden style="margin:0 0 8px"></div>
+              <div class="krow"><button type="button" class="save" id="aiKeySave">Save and turn on</button><button type="button" class="addreg" id="aiKeyCancel">Cancel</button></div>
+            </div>
+            <div class="krow" id="aiKeyMgr" hidden style="display:flex;gap:8px;margin-top:8px"><button type="button" class="addreg" id="aiKeyChange" style="flex:1;margin:0">Change key</button><button type="button" class="addreg" id="aiKeyRemove" style="flex:1;margin:0">Remove key</button></div>
             <button type="button" class="addreg" id="aiTest" style="width:100%;margin-top:8px">Check connection</button>
             <div class="reading" id="aiStatus" hidden style="margin:10px 0 0"></div>
           </div>
@@ -1809,6 +1824,7 @@ async function processFile(f){
     rd.className='reading err';
     rd.textContent=err&&err.code==='notreceipt'?'That doesn’t look like a receipt or bill. Try another file, or fill in the details below.'
       :err&&err.code==='rate_limited'?'Too many scans just now. Wait a minute, or fill in the details below.'
+      :err&&(err.code==='bad_key'||err.code==='no_credit')?'Your AI key isn’t working ('+(err.code==='bad_key'?'not accepted':'no credit left')+'). Check it in ☰ → Settings → AI assistant, or fill in the details below.'
       :err&&(err.code==='none'||err.code==='not_granted'||err.code==='noimg')?'Automatic reading isn’t available here. Fill in the details below.'
       :'Couldn’t read that file. Try a flatter, brighter photo, or fill in the details below.';
     setTimeout(()=>$('#fMerchant').focus(),50);
@@ -2938,35 +2954,128 @@ $('#subAlert').onclick=openSubs;
 
 // ---------- AI assistant ----------
 // One place that decides which AI reads receipts and sorts categories.
-// Today only Claude (through the viewer's Claude account) can be reached from here;
-// the full app will add Gemini and ChatGPT behind the same aiClient() call.
-const AI_PROVIDERS=[
-  {k:'claude',n:'Claude',soon:STANDALONE,d:STANDALONE?'Coming in the full app, with your own key.':'Reads receipts and bills and sorts categories, through your Claude account. Nothing else to set up.'},
-  {k:'gemini',n:'Google Gemini',soon:true,d:'Coming in the full app.'},
-  {k:'chatgpt',n:'ChatGPT',soon:true,d:'Coming in the full app.'},
+// AI: in Claude, through the viewer's Claude account; on the public site, through the person's OWN key
+// for Claude (Anthropic), Gemini (Google) or ChatGPT (OpenAI). Calls go straight from this device to that company.
+const BYOK={
+  anthropic:{n:'Claude',co:'Anthropic',get:'https://console.anthropic.com/settings/keys',getTxt:'console.anthropic.com',models:{quick:'claude-haiku-5-5',default:'claude-sonnet-5-5'}},
+  gemini:{n:'Google Gemini',co:'Google',get:'https://aistudio.google.com/apikey',getTxt:'aistudio.google.com',models:{quick:'gemini-3.5-flash-lite',default:'gemini-3.8-flash'}},
+  chatgpt:{n:'ChatGPT',co:'OpenAI',get:'https://platform.openai.com/api-keys',getTxt:'platform.openai.com',models:{quick:'gpt-6-luna',default:'gpt-6.1-terra'}}
+};
+const AKEY='steadycent-aikeys'; // this device only; never in backups
+const aiKeys=()=>{try{return JSON.parse(localStorage.getItem(AKEY)||'{}')||{}}catch(e){return {}}};
+const aiKey=k=>aiKeys()[k]||'';
+const setAiKey=(k,v)=>{const o=aiKeys();if(v)o[k]=v;else delete o[k];try{localStorage.setItem(AKEY,JSON.stringify(o))}catch(e){}};
+const AI_PROVIDERS=STANDALONE?[
+  ...Object.entries(BYOK).map(([k,p])=>({k,n:p.n,byok:true,d:aiKey(k)?'Uses your own '+p.co+' key, saved on this device.':'Add your own '+p.co+' API key to use it.'})),
+  {k:'off',n:'No AI',d:'Type receipt details yourself. Bank imports use the built-in rules only.'}
+]:[
+  {k:'claude',n:'Claude',d:'Reads receipts and bills and sorts categories, through your Claude account. Nothing else to set up.'},
+  {k:'gemini',n:'Google Gemini',soon:true,d:'Available in the public app with your own key.'},
+  {k:'chatgpt',n:'ChatGPT',soon:true,d:'Available in the public app with your own key.'},
   {k:'off',n:'No AI',d:'Type receipt details yourself. Bank imports use the built-in rules only.'}
 ];
-const aiChoice=()=>{const v=prefsDoc().ai;return (v==='claude'&&!STANDALONE)?'claude':'off'}; // AI is off until the person turns it on
+const aiProviders=()=>STANDALONE?AI_PROVIDERS.map(p=>p.byok?Object.assign({},p,{d:aiKey(p.k)?'Uses your own '+BYOK[p.k].co+' key, saved on this device.':'Add your own '+BYOK[p.k].co+' API key to use it.'}):p):AI_PROVIDERS;
+const aiChoice=()=>{const v=prefsDoc().ai; // AI is off until the person turns it on
+  if(!STANDALONE)return v==='claude'?'claude':'off';
+  return BYOK[v]&&aiKey(v)?v:'off'};
 const aiOn=()=>aiChoice()!=='off';
-async function aiClient(){if(aiChoice()==='claude')return use('sample');return null}
-let aiStatus='';
+const b64blob=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(b)});
+const IMG_OK=/^image\/(jpeg|png|webp|gif)$/;
+function jsonFrom(t){t=String(t||'').replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'');
+  try{return JSON.parse(t)}catch(e){}const m=t.match(/[\{\[][\s\S]*[\}\]]/);if(m){try{return JSON.parse(m[0])}catch(e){}}throw{code:'badjson'}}
+async function aiFetch(url,init){
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),150000);
+  let r;try{r=await fetch(url,Object.assign({},init,{signal:ctl.signal}))}
+  catch(e){throw{code:e&&e.name==='AbortError'?'timeout':'network'}}finally{clearTimeout(tm)}
+  let body=null;try{body=await r.json()}catch(e){}
+  if(!r.ok){const msg=JSON.stringify(body||'').toLowerCase();
+    throw{code:r.status===401||r.status===403||/api.key.(not.valid|invalid)|invalid.api.key|incorrect api key/.test(msg)?'bad_key'
+      :/insufficient_quota|credit balance|billing|quota/.test(msg)&&r.status!==401?'no_credit'
+      :r.status===429||r.status===529||r.status===503?'rate_limited'
+      :r.status===404||/model/.test(msg)&&/not.found|does not exist|not supported/.test(msg)?'model':'error',status:r.status}}
+  return body;
+}
+function byokClient(k){
+  const key=aiKey(k),P=BYOK[k];if(!key)return null;
+  async function run(prompt,o={},json=false){
+    const model=P.models[o.modelTier==='quick'?'quick':'default'];
+    const imgs=[];for(const b of (o.images||[]))if(b&&IMG_OK.test(b.type||''))imgs.push({type:b.type,data:await b64blob(b)});
+    let text='';
+    if(k==='anthropic'){
+      const d=await aiFetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model,max_tokens:8192,messages:[{role:'user',content:[...imgs.map(i=>({type:'image',source:{type:'base64',media_type:i.type,data:i.data}})),{type:'text',text:prompt}]}]})});
+      text=(d&&d.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+    }else if(k==='gemini'){
+      const d=await aiFetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},
+        body:JSON.stringify({contents:[{role:'user',parts:[...imgs.map(i=>({inline_data:{mime_type:i.type,data:i.data}})),{text:prompt}]}],generationConfig:json?{responseMimeType:'application/json'}:{}})});
+      text=((d&&d.candidates&&d.candidates[0]&&d.candidates[0].content&&d.candidates[0].content.parts)||[]).map(x=>x.text||'').join('');
+    }else{
+      const d=await aiFetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+key},
+        body:JSON.stringify(Object.assign({model,messages:[{role:'user',content:[{type:'text',text:prompt},...imgs.map(i=>({type:'image_url',image_url:{url:'data:'+i.type+';base64,'+i.data}}))]}]},json?{response_format:{type:'json_object'}}:{}))});
+      text=(d&&d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content)||'';
+    }
+    if(o.onText)try{o.onText({text})}catch(e){}
+    return text;
+  }
+  const s=async(prompt,o)=>({text:await run(prompt,o,false)});
+  s.json=async(prompt,o)=>jsonFrom(await run(prompt,o,true));
+  s.limits=async()=>({images:true});
+  return s;
+}
+async function aiClient(){const c=aiChoice();if(c==='claude')return use('sample');if(BYOK[c])return byokClient(c);return null}
+const aiErrText=(c,who)=>c==='bad_key'?who+' didn’t accept that key. Check it was copied in full.'
+  :c==='no_credit'?who+' says this account has no credit or has reached its spending limit. Add credit in their dashboard.'
+  :c==='rate_limited'?who+' is busy right now. Try again in a minute.'
+  :c==='model'?who+' couldn’t find the model SteadyCent uses. Please let the developer know.'
+  :c==='timeout'?who+' took too long to answer. Try again.'
+  :c==='network'?'Couldn’t reach '+who+'. Check your internet connection and that the key is correct.'
+  :'Couldn’t reach '+who+'. Try again in a moment.';
+async function checkKey(k,key){ // throws {code} if the key doesn't work
+  if(k==='chatgpt') await aiFetch('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+key}}); // gives a readable error for a wrong key
+  const keep=aiKeys();setAiKey(k,key);
+  try{const out=await byokClient(k)('Reply with the single word: ready',{modelTier:'quick'});if(!out||!out.text)throw{code:'error'}}
+  catch(e){const o=keep;try{localStorage.setItem(AKEY,JSON.stringify(o))}catch(_){}throw e}
+}
+let aiStatus='',aiKeyFor=null;
 function renderAI(){
   const cur=aiChoice();
-  $('#aiRows').innerHTML=AI_PROVIDERS.map(p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">coming later</em>':''}</b><small>${esc(p.d)}</small></span></button>`).join('');
-  $('#aiTest').hidden=cur!=='claude';
+  $('#aiRows').innerHTML=aiProviders().map(p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">coming later</em>':''}</b><small>${esc(p.d)}</small></span></button>`).join('');
+  $('#aiTest').hidden=cur==='off'||!!aiKeyFor;
+  $('#aiKeyMgr').hidden=!BYOK[cur]||!!aiKeyFor;
+  const kb=$('#aiKeyBox');kb.hidden=!aiKeyFor;
+  if(aiKeyFor){const P=BYOK[aiKeyFor];
+    $('#aiKeyH').textContent='Connect '+P.n;$('#aiKeyL').textContent=P.co+' API key';
+    $('#aiKeyHelp').innerHTML='Create a key at <a href="'+P.get+'" target="_blank" rel="noopener">'+P.getTxt+'</a> (you may need to add a payment method there), then paste it below.';}
   {const off=cur==='off';$('#aiBen').classList.toggle('off',off);$('#aiBenH').textContent=off?'With AI turned off, you’ll miss out on:':'What AI does in SteadyCent';}
-  $('#aiCurName').textContent=(AI_PROVIDERS.find(p=>p.k===cur)||{}).n||'Claude';
+  $('#aiCurName').textContent=(aiProviders().find(p=>p.k===cur)||{}).n||'No AI';
   const st=$('#aiStatus');st.hidden=!aiStatus;st.className='reading'+(/^✓/.test(aiStatus)?' ok':' err');st.textContent=aiStatus;
 }
+function keyMsg(m){const e=$('#aiKeyMsg');e.hidden=!m;e.textContent=m||''}
+function openKeyBox(k){aiKeyFor=k;aiStatus='';keyMsg('');$('#aiKeyIn').value='';renderAI();setTimeout(()=>$('#aiKeyIn').focus(),50)}
 $('#aiToggle').onclick=()=>{const open=$('#aiPanel').hidden;$('#aiPanel').hidden=!open;$('#aiToggle').setAttribute('aria-expanded',String(open))};
-$('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b||b.disabled)return;const k=b.dataset.ai;if(k===aiChoice())return;
-  aiStatus='';try{await savePrefs({ai:k})}catch(err){toast('Couldn’t save. Try again.');return}renderAI();renderCoachBtn();toast(k==='off'?'AI turned off':'Using '+AI_PROVIDERS.find(p=>p.k===k).n)});
+$('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b||b.disabled)return;const k=b.dataset.ai;
+  if(BYOK[k]&&STANDALONE&&!aiKey(k)){openKeyBox(k);return}
+  aiKeyFor=null;if(k===aiChoice()){renderAI();return}
+  aiStatus='';try{await savePrefs({ai:k})}catch(err){toast('Couldn’t save. Try again.');return}renderAI();renderCoachBtn();toast(k==='off'?'AI turned off':'Using '+aiProviders().find(p=>p.k===k).n)});
+$('#aiKeyCancel').onclick=()=>{aiKeyFor=null;keyMsg('');renderAI()};
+$('#aiKeySave').onclick=async()=>{
+  const k=aiKeyFor,key=$('#aiKeyIn').value.trim(),btn=$('#aiKeySave');if(!k)return;
+  if(key.length<20){keyMsg('That doesn’t look like a complete key. Copy the whole key and paste it again.');return}
+  keyMsg('');btn.disabled=true;btn.textContent='Checking key…';
+  try{await checkKey(k,key);await savePrefs({ai:k});aiKeyFor=null;$('#aiKeyIn').value='';aiStatus='✓ '+BYOK[k].n+' is connected and ready to read your receipts.';renderAI();renderCoachBtn();toast('Using '+BYOK[k].n)}
+  catch(err){keyMsg(aiErrText(err&&err.code,BYOK[k].n))}
+  finally{btn.disabled=false;btn.textContent='Save and turn on'}
+};
+$('#aiKeyChange').onclick=()=>{const c=aiChoice();if(BYOK[c])openKeyBox(c)};
+$('#aiKeyRemove').onclick=async()=>{const c=aiChoice();if(!BYOK[c])return;setAiKey(c,'');aiStatus='';try{await savePrefs({ai:'off'})}catch(e){}renderAI();renderCoachBtn();toast(BYOK[c].n+' key removed from this device')};
 $('#aiTest').onclick=async()=>{
+  const c=aiChoice(),who=(aiProviders().find(p=>p.k===c)||{}).n||'AI';
   aiStatus='';renderAI();$('#aiTest').disabled=true;$('#aiTest').textContent='Checking…';
-  try{const s=await aiClient();if(!s)throw {code:'none'};
+  try{if(c==='chatgpt')await aiFetch('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+aiKey(c)}});
+    const s=await aiClient();if(!s)throw {code:'none'};
     const out=await s('Reply with the single word: ready',{modelTier:'quick',cache:false});
-    aiStatus=out&&out.text?'✓ Claude is connected and ready to read your receipts.':'Claude didn’t answer. Try again in a moment.'}
-  catch(e){const c=e&&e.code;aiStatus=c==='not_granted'?'Claude wasn’t allowed for this app. Tap Check again and choose Allow.':c==='rate_limited'?'Claude is busy right now. Try again in a minute.':c==='none'?'Claude isn’t available here. Open the app from your Claude account.':'Couldn’t reach Claude. Try again in a moment.'}
+    aiStatus=out&&out.text?'✓ '+who+' is connected and ready to read your receipts.':who+' didn’t answer. Try again in a moment.'}
+  catch(e){const k=e&&e.code;aiStatus=BYOK[c]?aiErrText(k,who):k==='not_granted'?'Claude wasn’t allowed for this app. Tap Check again and choose Allow.':k==='rate_limited'?'Claude is busy right now. Try again in a minute.':k==='none'?'Claude isn’t available here. Open the app from your Claude account.':'Couldn’t reach Claude. Try again in a moment.'}
   finally{$('#aiTest').disabled=false;$('#aiTest').textContent='Check connection';renderAI()}
 };
 
