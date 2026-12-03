@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SteadyCent – text reader setup</title>
+<style>
+body{font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;max-width:640px;margin:24px auto;padding:0 16px;background:#0F172A;color:#E2E8F0}
+h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:28px}
+button{font:inherit;font-weight:700;padding:10px 16px;border-radius:12px;border:0;background:#64E4A7;color:#0F172A;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+ul{padding-left:18px}li{margin:4px 0}.ok{color:#64E4A7}.bad{color:#FCA5A5}
+pre{white-space:pre-wrap;background:#1E293B;padding:12px;border-radius:12px;font-size:.85rem;max-height:320px;overflow:auto}
+small{color:#94A3B8}
+</style>
+</head>
+<body>
+<h1>SteadyCent text reader setup</h1>
+<p><small>Helper page for the app's developer. It gathers the open-source text-recognition engine that lets SteadyCent read receipts without AI, checks every file against its official published fingerprint, and packs them into an <b>ocr</b> folder to upload to this site.</small></p>
+
+<h2>1. Get the engine files</h2>
+<ul id="list"></ul>
+<button id="get">Fetch and check files</button>
+<button id="dl" disabled>Download steadycent-ocr.zip</button>
+<p id="msg"></p>
+
+<h2>2. Test the uploaded engine</h2>
+<p><small>After the <b>ocr</b> folder is uploaded, this reads a sample receipt using the files on this site.</small></p>
+<button id="test">Run test</button>
+<pre id="out" hidden></pre>
+
+<script>
+// Official sources, pinned to exact versions. Fingerprints (SHA-256) are the ones jsDelivr publishes for these npm packages.
+const NPM='https://cdn.jsdelivr.net/npm/';
+const FILES=[
+  {name:'lib.js',src:NPM+'tesseract-wasm@0.11.0/dist/lib.js',sha:'7Ws513VIQIGv+j0hv0kfcFZzwqP9YWsve86QIO2OuhM='},
+  {name:'tesseract-worker.js',src:NPM+'tesseract-wasm@0.11.0/dist/tesseract-worker.js',sha:'onc6igm9Uc4GYJKYD4JDoIy9o3J3161Xflz9oENbZWo='},
+  {name:'tesseract-core.wasm',src:NPM+'tesseract-wasm@0.11.0/dist/tesseract-core.wasm',sha:'OCLcbug9UH8r0vg7l6PdXavz6nGpg22VFgLJBUYVE34='},
+  {name:'tesseract-core-fallback.wasm',src:NPM+'tesseract-wasm@0.11.0/dist/tesseract-core-fallback.wasm',sha:'lNnOgg0xp1gU0LTl0JlAW4c4sRYzvO+MDQeKU7Kx3tI='},
+  {name:'LICENSE-tesseract-wasm.md',src:NPM+'tesseract-wasm@0.11.0/LICENSE.md',sha:'SyAh8uk+Mh/4vs5vhMIhEJ3Q9yR16u7TfFkpzFwKEao='},
+  {name:'eng.traineddata.gz',src:NPM+'@tesseract.js-data/eng@1.0.0/4.0.0_best_int/eng.traineddata.gz',sha:'RbTLNGckrBd08cNvQvGCuIe82yjr5j5v/5CsQfP8/5E='}
+];
+const NOTICE=`SteadyCent uses these open-source components to read receipts on the device, without AI.
+
+1. tesseract-wasm 0.11.0 (lib.js, tesseract-worker.js, tesseract-core.wasm, tesseract-core-fallback.wasm)
+   Copyright (c) 2022, Robert Knight and tesseract-wasm contributors. BSD 2-Clause License: see LICENSE-tesseract-wasm.md.
+   https://github.com/robertknight/tesseract-wasm
+   It is a WebAssembly build of the Tesseract OCR engine (https://github.com/tesseract-ocr/tesseract),
+   licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+2. English recognition data (eng.traineddata.gz), from tessdata_best (integer version), as published in the
+   npm package @tesseract.js-data/eng 1.0.0 (file 4.0.0_best_int/eng.traineddata.gz).
+   Copyright Google / the Tesseract OCR project. Licensed under the Apache License, Version 2.0:
+   https://www.apache.org/licenses/LICENSE-2.0 . Source: https://github.com/tesseract-ocr/tessdata_best
+   The file is unmodified.
+`;
+const $=s=>document.querySelector(s);
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+let got=null;
+$('#list').innerHTML=FILES.map((f,i)=>`<li id="f${i}">${f.name}</li>`).join('')+'<li>NOTICE.txt (licence notes, made here)</li>';
+
+$('#get').onclick=async()=>{
+  $('#get').disabled=true;$('#msg').textContent='Fetching…';got=[];let ok=true;
+  for(const [i,f] of FILES.entries()){
+    const li=$('#f'+i);
+    try{const buf=await (await fetch(f.src,{cache:'no-store'})).arrayBuffer();
+      const h=b64(await crypto.subtle.digest('SHA-256',buf));
+      if(h===f.sha){li.innerHTML=`<span class="ok">✓</span> ${f.name} <small>(${(buf.byteLength/1024).toFixed(0)} KB, fingerprint matches)</small>`;got.push({name:f.name,data:new Uint8Array(buf)})}
+      else{ok=false;li.innerHTML=`<span class="bad">✗</span> ${f.name} <small>fingerprint does NOT match – not used</small>`}
+    }catch(e){ok=false;li.innerHTML=`<span class="bad">✗</span> ${f.name} <small>couldn’t download</small>`}
+  }
+  got.push({name:'NOTICE.txt',data:new TextEncoder().encode(NOTICE)});
+  $('#msg').textContent=ok?'All files match their official fingerprints.':'Some files failed. Don’t upload; try again later.';
+  $('#dl').disabled=!ok;$('#get').disabled=false;
+};
+
+// minimal zip writer (files stored without extra compression; the big files are already compressed)
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zip(entries){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  for(const e of entries){
+    const nm=enc.encode(e.name),crc=crc32(e.data),sz=e.data.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);
+    lh.setUint16(10,0,true);lh.setUint16(12,0x21,true);lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);
+    lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,e.data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);
+    ch.setUint16(12,0,true);ch.setUint16(14,0x21,true);ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);
+    ch.setUint16(28,nm.length,true);ch.setUint16(30,0,true);ch.setUint16(32,0,true);ch.setUint16(34,0,true);ch.setUint16(36,0,true);
+    ch.setUint32(38,0,true);ch.setUint32(42,off,true);
+    central.push(new Uint8Array(ch.buffer),nm);
+    off+=30+nm.length+sz;
+  }
+  const cdSize=central.reduce((a,p)=>a+p.length,0),end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);
+  end.setUint32(12,cdSize,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/zip'});
+}
+$('#dl').onclick=()=>{
+  const blob=zip(got.map(g=>({name:'ocr/'+g.name,data:g.data})));
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='steadycent-ocr.zip';document.body.appendChild(a);a.click();a.remove();
+  $('#msg').textContent='Downloaded. Unzip it, then drag the ocr folder onto GitHub’s upload page.';
+};
+
+// test: draw a small receipt, read it with the engine from ./ocr/
+$('#test').onclick=async()=>{
+  const out=$('#out');out.hidden=false;out.textContent='Loading engine from this site…';
+  try{
+    const t0=performance.now();
+    const {OCRClient}=await import('./ocr/lib.js');
+    const gz=await fetch('./ocr/eng.traineddata.gz');if(!gz.ok)throw new Error('eng.traineddata.gz not found ('+gz.status+')');
+    const model=await new Response(gz.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const ocr=new OCRClient();await ocr.loadModel(model);
+    const t1=performance.now();
+    const c=document.createElement('canvas');c.width=620;c.height=520;const x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';x.font='26px monospace';
+    ['COUNTDOWN PONSONBY','03/12/2026 10:42','MILK 2L           3.50','BREAD WHOLEMEAL   4.20','BANANAS KG        2.89','TOTAL            10.59','EFTPOS           10.59'].forEach((l,i)=>x.fillText(l,30,60+i*62));
+    await ocr.loadImage(await createImageBitmap(c));
+    const text=await ocr.getText();const t2=performance.now();
+    ocr.destroy();
+    out.textContent=`Engine loaded in ${((t1-t0)/1000).toFixed(1)} s, read the receipt in ${((t2-t1)/1000).toFixed(1)} s.\n\n`+text;
+  }catch(e){out.textContent='Test failed: '+(e&&e.message||e)}
+};
+</script>
+</body>
+</html>
