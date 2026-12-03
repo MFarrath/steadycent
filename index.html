@@ -1212,6 +1212,7 @@ const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7
 const use=n=>(window.claude&&window.claude.use)?window.claude.use(n).catch(()=>null):Promise.resolve(null);
 
 const STANDALONE=/(^|\.)(github\.io|steadycent\.com)$/.test(location.hostname); // public web version (and later the iPhone build): no Claude account features
+if(STANDALONE&&'serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); // saves the app and its receipt reader on the phone, so both work offline
 let dataReady=false;
 // new entries default to the month being viewed (same day of month, capped at its last day); today if viewing this month
 function defaultDate(){const t=today();if(cycOn()){const c=cycView();return t>=c.a&&t<=c.b?t:c.b<t?c.b:c.a}if(view===t.slice(0,7)||view>t.slice(0,7))return t;const [y,m]=view.split('-').map(Number),last=new Date(y,m,0).getDate();return view+'-'+pad(Math.min(+t.slice(8,10),last))}
@@ -1942,16 +1943,16 @@ async function processFile(f){
   editing.orig=f;
   if(src.thumb){editing.photo=src.thumb;$('#photo').src=src.thumb;$('#photo').hidden=false}
   if(!aiOn()){ // no AI: read the text on this phone (photos on the public site; PDFs everywhere) and fill what the rules can find
-    let text=isPdf?(src.text||''):'';
+    let text=isPdf?(src.text||''):'',noReader=false;
     if(text.trim().length<20&&STANDALONE&&!isPdf){
       say(ocrP?'Reading the receipt on this phone…':'Getting the text reader ready (one-time download)…');later(5000,'Reading the receipt on this phone…');later(15000,'Almost there…');
-      try{text=await ocrPhoto(f)}catch(e){text=''}
+      try{text=await ocrPhoto(f)}catch(e){text='';noReader=!!(e&&e.code==='noocr')}
     }
     if(!editing||editing.id!==id){stopFx();return}
     const r=text.trim()?readRules(text):null;
     stopFx();
     if(!r||(r.total==null&&!r.date&&!r.merchant)){rd.className='reading err';
-      rd.textContent=STANDALONE||isPdf?'Couldn’t pick out the details. Fill them in below, or turn on AI (☰ → Settings → AI assistant) for smarter reading.':'AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';
+      rd.textContent=noReader&&!navigator.onLine?'The receipt reader hasn’t been saved on this phone yet. Open SteadyCent once while connected to the internet and it will work offline after that. For now, fill in the details below.':STANDALONE||isPdf?'Couldn’t pick out the details. Fill them in below, or turn on AI (☰ → Settings → AI assistant) for smarter reading.':'AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';
       setTimeout(()=>$('#fMerchant').focus(),50);return}
     Object.assign(editing,{merchant:r.merchant||'',total:r.total!=null?r.total:'',date:r.date||defaultDate(),items:[]});
     if(r.category)editing.category=r.category;
