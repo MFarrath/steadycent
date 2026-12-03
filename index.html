@@ -1806,6 +1806,53 @@ For a receipt: total is the final amount paid including any tax (GST, VAT or sal
 Give every item its own category (a supermarket receipt can hold groceries plus shopping such as electronics or homewares, or health items such as medicine). The overall "category" is the one with the most money spent. Item prices are the line totals as charged; show discounts as negative prices.
 Category guide: groceries = supermarkets, butchers, bakeries for home; eating_out = cafes, restaurants, takeaways, bars; entertainment = cinema, concerts, events, games, streaming, books, hobbies; travel = flights, accommodation, tours, rental cars; transport = fuel, parking, buses, trains, taxis, rideshare; shopping = clothing, electronics, homewares, gifts; housing = mortgage, rent, rates, body corporate, home repairs; bills = power, gas, water, phone, internet, insurance; health = pharmacy, doctor, dentist, gym; other = anything else.${catGuide()}
 ${DMY?'Local documents usually print dates as DD/MM/YYYY.':'Local documents usually print dates as MM/DD/YYYY.'} Keep at most 40 items. If there are several images of one receipt, they are consecutive pieces from top to bottom that overlap by a line or two: read them as one receipt and don't count the overlapping lines twice. If it is not a receipt, invoice or bill, return {"error":"not a receipt"}.${text&&text.trim().length>40?'\n\nText extracted from the PDF (use it as the main source; the page images are for layout):\n'+text:''}`;
+// ---------- reading receipts without AI: text recognition on this phone + simple rules ----------
+// The engine (open-source Tesseract, in ./ocr/ on the public site) is fetched once, about 5 MB, then cached by the browser.
+let ocrP=null,ocrIdle=null;
+function ocrEngine(){
+  if(!ocrP) ocrP=(async()=>{
+    if(!STANDALONE||typeof DecompressionStream==='undefined'||typeof WebAssembly!=='object')throw{code:'noocr'};
+    const base=new URL('ocr/',location.href).href;
+    const {OCRClient}=await import(base+'lib.js');
+    const r=await fetch(base+'eng.traineddata.gz');if(!r.ok)throw{code:'noocr'};
+    const model=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const c=new OCRClient();await c.loadModel(model);return c;
+  })().catch(e=>{ocrP=null;throw{code:'noocr'}});
+  return ocrP;
+}
+async function ocrText(blobs){
+  const c=await ocrEngine();clearTimeout(ocrIdle);let out='';
+  for(const b of blobs){await c.loadImage(await createImageBitmap(b));out+=(await c.getText())+'\n'}
+  ocrIdle=setTimeout(()=>{const p=ocrP;ocrP=null;if(p)p.then(c=>c.destroy()).catch(()=>{})},90000); // frees memory when not used for a while
+  return out;
+}
+const AMT_RE=/(-?)\$?\s?((?:\d{1,3}(?:[ ,.]\d{3})+|\d+)[.,]\d{2})(?![\d%])/g;
+function amountsIn(l){const out=[];let m;AMT_RE.lastIndex=0;while((m=AMT_RE.exec(l))){const v=parseAmt(m[2]);if(isFinite(v))out.push(m[1]?-v:v)}return out}
+function readRules(text){ // works out shop, date, total and category from receipt or bill text
+  const L=String(text||'').split(/\n/).map(l=>l.replace(/[|_]+/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const SKIP=/sub\s*-?\s*total|saving|saved|discount|no\.?\s*of\s*items|\bitems?\b|\bqty\b|change|rounding|points|total\s+(gst|tax|vat)|gst\s+(incl|included|component|content)|includes?\s+gst|previous|last bill|paid last|tip/i;
+  const amtOn=i=>{const a=amountsIn(L[i]);if(a.length)return a[a.length-1];const n=L[i+1];if(n&&!/[a-z]{4}/i.test(n)){const b=amountsIn(n);if(b.length)return b[b.length-1]}return null};
+  const best=re=>{let v=null;L.forEach((l,i)=>{if(re.test(l)&&!SKIP.test(l)){const a=amtOn(i);if(a!=null&&a>0&&(v==null||a>v))v=a}});return v};
+  let total=best(/\b(total|amount due|balance due|total due|amount payable|to pay|grand total|please pay)\b/i), sure=total!=null;
+  if(total==null) total=best(/\b(eftpos|visa|mastercard|master card|amex|debit|credit|card|paid|cash)\b/i);
+  if(total==null){let v=null;L.forEach(l=>{if(!SKIP.test(l))for(const a of amountsIn(l))if(a>0&&(v==null||a>v))v=a});total=v}
+  let date=null;const lim=today();
+  const DATE_RE=/(\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2})|(\d{1,2}[-\/. ][A-Za-z]{3,9}[-\/. ,]*\d{2,4})|(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})|([A-Za-z]{3,9}\.? \d{1,2},? \d{4})/g;
+  for(const l of L){let m;DATE_RE.lastIndex=0;while(!date&&(m=DATE_RE.exec(l))){let s=m[0];
+    if(m[4]){const k=s.match(/([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})/);s=k[2]+' '+k[1]+' '+k[3]}
+    const d=parseDate(s,DMY?'dmy':'mdy');if(d&&d>='2000-01-01'&&d<=lim)date=d}
+    if(date)break}
+  const NOT=/tax invoice|invoice|receipt|welcome|thank|\bgst\b|\babn\b|nzbn|phone|\bph\b|\btel\b|www\.|http|@|\d{2}[\/.-]\d{2}|\btotal\b|eftpos|customer|copy|order|table|served|operator|till|store\s*\d/i;
+  let merchant='';
+  for(let l of L.slice(0,6)){l=l.replace(/\s*(#|no\.?|store)\s*\d+\b/gi,'').trim();const letters=(l.match(/[A-Za-z]/g)||[]).length;
+    if(letters>=3&&letters/l.length>=0.6&&!NOT.test(l)){merchant=l.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g,'');break}}
+  if(merchant&&merchant===merchant.toUpperCase())merchant=merchant.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+  merchant=merchant.slice(0,40);
+  let category=ruleCat(merchant+' '+L.slice(0,12).join(' '));
+  if(!category){const all=L.join(' ');for(const [k,re] of [['eating_out',/\btable\s*\d|served by|flat white|latte|cappuccino|long black|mocha|espresso|dine in|take ?away/i],['transport',/unleaded|diesel|\bpump\b|litres|\bltr\b/i],['health',/prescription|\brx\b|pharmac/i],['groceries',/\/kg\b|per kg|produce|grocer/i]])if(re.test(all)){category=k;break}}
+  if(category==='transfer'||!CATS.some(c=>c.k===category))category=null;
+  return{merchant,date,total,category,sure};
+}
 async function processFile(f){
   const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
   const id=newId();
@@ -1826,7 +1873,30 @@ async function processFile(f){
   if(!src){stopFx();rd.className='reading err';rd.textContent='Couldn’t open that PDF. It may be password-protected. Fill in the details below.';setTimeout(()=>$('#fMerchant').focus(),50);return}
   editing.orig=f;
   if(src.thumb){editing.photo=src.thumb;$('#photo').src=src.thumb;$('#photo').hidden=false}
-  if(!aiOn()){stopFx();rd.className='reading err';rd.textContent='AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';setTimeout(()=>$('#fMerchant').focus(),50);return}
+  if(!aiOn()){ // no AI: read the text on this phone (photos on the public site; PDFs everywhere) and fill what the rules can find
+    let text=isPdf?(src.text||''):'';
+    if(text.trim().length<20&&STANDALONE&&src.blobs&&src.blobs.length){
+      say(ocrP?'Reading the receipt on this phone…':'Getting the text reader ready (one-time download)…');later(5000,'Reading the receipt on this phone…');later(15000,'Almost there…');
+      try{text=await ocrText(src.blobs)}catch(e){text=''}
+    }
+    if(!editing||editing.id!==id){stopFx();return}
+    const r=text.trim()?readRules(text):null;
+    stopFx();
+    if(!r||(r.total==null&&!r.date&&!r.merchant)){rd.className='reading err';
+      rd.textContent=STANDALONE||isPdf?'Couldn’t pick out the details. Fill them in below, or turn on AI (☰ → Settings → AI assistant) for smarter reading.':'AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';
+      setTimeout(()=>$('#fMerchant').focus(),50);return}
+    Object.assign(editing,{merchant:r.merchant||'',total:r.total!=null?r.total:'',date:r.date||defaultDate(),items:[]});
+    if(r.category)editing.category=r.category;
+    {const m=$('#fMerchant').value.trim(),t=$('#fTotal').value,d=$('#fDate').value;
+     if(m)editing.merchant=m;if(t!==''&&isFinite(+t))editing.total=+t;if(d&&d!==startDate)editing.date=d;}
+    fillForm(editing);renderMatch(true);
+    ['#fMerchant','#fTotal','#fDate','#chips'].forEach((s,i)=>{const el=$(s);if(!el)return;el.classList.remove('flash');setTimeout(()=>{void el.offsetWidth;el.classList.add('flash')},i*110)});
+    const miss=[!r.merchant&&'shop',r.total==null&&'total',!r.date&&'date'].filter(Boolean);
+    rd.className='reading ok';
+    rd.textContent='✓ Read on this phone, without AI. Please check the shop, date, total and category'+(r.sure?'':' (the total was a best guess)')+'.'+(miss.length?' Couldn’t find the '+miss.join(' or ')+'.':'');
+    if($('#fMatch').value) rd.textContent+=' It looks like one of your regular bills, so it will replace that payment rather than count twice.';
+    return;
+  }
   try{
     const sample=await aiClient();
     if(!sample) throw {code:'none'};
