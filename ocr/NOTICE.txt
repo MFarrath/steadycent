@@ -1,0 +1,13 @@
+SteadyCent uses these open-source components to read receipts on the device, without AI.
+
+1. tesseract-wasm 0.11.0 (lib.js, tesseract-worker.js, tesseract-core.wasm, tesseract-core-fallback.wasm)
+   Copyright (c) 2022, Robert Knight and tesseract-wasm contributors. BSD 2-Clause License: see LICENSE-tesseract-wasm.md.
+   https://github.com/robertknight/tesseract-wasm
+   It is a WebAssembly build of the Tesseract OCR engine (https://github.com/tesseract-ocr/tesseract),
+   licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+2. English recognition data (eng.traineddata.gz), from tessdata_best (integer version), as published in the
+   npm package @tesseract.js-data/eng 1.0.0 (file 4.0.0_best_int/eng.traineddata.gz).
+   Copyright Google / the Tesseract OCR project. Licensed under the Apache License, Version 2.0:
+   https://www.apache.org/licenses/LICENSE-2.0 . Source: https://github.com/tesseract-ocr/tessdata_best
+   The file is unmodified.
