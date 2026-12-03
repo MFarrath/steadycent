@@ -1908,7 +1908,7 @@ function readRules(text){ // works out shop, date, total and category from recei
   const DATE_RE=/(\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2})|(\d{1,2}[-\/. ][A-Za-z]{3,9}[-\/. ,]*\d{2,4})|(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4})|([A-Za-z]{3,9}\.? \d{1,2},? \d{4})/g;
   for(const l of L){let m;DATE_RE.lastIndex=0;while(!date&&(m=DATE_RE.exec(l))){let s=m[0];
     if(m[4]){const k=s.match(/([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})/);s=k[2]+' '+k[1]+' '+k[3]}
-    const d=parseDate(s,DMY?'dmy':'mdy');if(d&&d>='2000-01-01'&&d<=lim)date=d}
+    for(const o of DMY?['dmy','mdy']:['mdy','dmy']){const d=parseDate(s,o);if(d&&d>='2000-01-01'&&d<=lim){date=d;break}}}
     if(date)break}
   const NOT=/tax invoice|invoice|receipt|welcome|thank|\bgst\b|\babn\b|nzbn|phone|\bph\b|\btel\b|www\.|http|@|\d{2}[\/.-]\d{2}|\btotal\b|eftpos|customer|copy|order|table|served|operator|till|store\s*\d/i;
   let merchant='';
