@@ -260,6 +260,8 @@ body.locked{overflow:hidden}
 .aiPriv{margin:8px 0 0;font-size:0.7647rem;color:var(--soft)}
 .aiben.off .aiPriv{display:none}
 .airows{display:grid;gap:6px}
+.aisub{display:grid;gap:6px;margin-left:12px;padding-left:10px;border-left:2px solid var(--line)}
+.airow .car{font-style:normal;margin-left:auto;font-size:1.2941rem;color:var(--soft);transition:transform .2s;flex:none}.airow .car.open{transform:rotate(90deg)}
 .airow{width:100%;justify-content:flex-start;text-align:left;gap:12px;padding:10px 12px;border-radius:14px;background:var(--sea);border:2px solid transparent}
 .airow.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--sea))}
 .airow:disabled{opacity:.75}
@@ -3151,7 +3153,7 @@ const aiKey=k=>aiKeys()[k]||'';
 const setAiKey=(k,v)=>{const o=aiKeys();if(v)o[k]=v;else delete o[k];try{localStorage.setItem(AKEY,JSON.stringify(o))}catch(e){}};
 const AI_PROVIDERS=STANDALONE?[
   ...Object.entries(BYOK).map(([k,p])=>({k,n:p.n,byok:true,d:aiKey(k)?'Uses your own '+p.co+' key, saved on this device.':'Add your own '+p.co+' API key to use it.'})),
-  {k:'off',n:'No AI',d:'Type receipt details yourself. Bank imports use the built-in rules only.'}
+  {k:'off',n:'No AI',d:'Receipts are read on this phone: shop, date and total, ready for you to check. Nothing is sent anywhere.'}
 ]:[
   {k:'claude',n:'Claude',d:'Reads receipts and bills and sorts categories, through your Claude account. Nothing else to set up.'},
   {k:'gemini',n:'Google Gemini',soon:true,d:'Available in the public app with your own key.'},
@@ -3224,13 +3226,19 @@ async function checkKey(k,key){ // throws {code} if the key doesn't work. Quick:
   else await aiFetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}});
   setAiKey(k,key);
 }
-let aiStatus='',aiKeyFor=null;
+let aiStatus='',aiKeyFor=null,ownOpen=false;
 function renderAI(){
   const cur=aiChoice();
-  $('#aiRows').innerHTML=aiProviders().map(p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">coming later</em>':''}</b><small>${esc(p.d)}</small></span></button>`).join('');
+  const row=p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">'+(p.soon===true?'coming later':p.soon)+'</em>':''}</b><small>${esc(p.d)}</small></span></button>`;
+  if(STANDALONE){const own=!!BYOK[cur];ownOpen=ownOpen||own||!!aiKeyFor; // three choices: Pro (soon), your own AI (opens the list of companies), No AI
+    $('#aiRows').innerHTML=row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'AI included for a small monthly fee. No AI account or key needed.'})
+      +`<button type="button" class="airow${own?' on':''}" data-ai="own" aria-pressed="${own}" aria-expanded="${ownOpen}"><span class="tick" aria-hidden="true">${own?'✓':''}</span><span class="t"><b>Use your own AI</b><small>${own?'Connected to '+esc(BYOK[cur].n)+'. Your key stays on this device.':'Claude, Gemini or ChatGPT with your own key. You pay them directly.'}</small></span><i class="car${ownOpen?' open':''}" aria-hidden="true">›</i></button>`
+      +(ownOpen?'<div class="aisub">'+aiProviders().filter(p=>p.byok).map(row).join('')+'</div>':'')
+      +row(aiProviders().find(p=>p.k==='off'));
+  }else $('#aiRows').innerHTML=aiProviders().map(row).join('');
   $('#aiTest').hidden=cur==='off'||!!aiKeyFor;
   $('#aiKeyMgr').hidden=!BYOK[cur]||!!aiKeyFor;
-  $('#aiQuickBtn').hidden=!STANDALONE||!!aiKeyFor;
+  $('#aiQuickBtn').hidden=!STANDALONE||!!aiKeyFor||!ownOpen;
   $('#aiKeyPaste').hidden=!(navigator.clipboard&&navigator.clipboard.readText);
   const kb=$('#aiKeyBox');kb.hidden=!aiKeyFor;
   if(aiKeyFor==='auto'){
@@ -3252,7 +3260,9 @@ $('#aiKeyPaste').onclick=async()=>{try{const t=await navigator.clipboard.readTex
   catch(e){keyMsg('Couldn’t read the clipboard. Tap and hold in the box above, then choose Paste.')}};
 $('#aiToggle').onclick=()=>{const open=$('#aiPanel').hidden;$('#aiPanel').hidden=!open;$('#aiToggle').setAttribute('aria-expanded',String(open))};
 $('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b||b.disabled)return;const k=b.dataset.ai;
+  if(k==='own'){ownOpen=!ownOpen||!!BYOK[aiChoice()];aiKeyFor=null;renderAI();return}
   if(BYOK[k]&&STANDALONE&&!aiKey(k)){openKeyBox(k);return}
+  if(k==='off')ownOpen=false;
   aiKeyFor=null;if(k===aiChoice()){renderAI();return}
   aiStatus='';try{await savePrefs({ai:k})}catch(err){toast('Couldn’t save. Try again.');return}renderAI();renderCoachBtn();toast(k==='off'?'AI turned off':'Using '+aiProviders().find(p=>p.k===k).n)});
 $('#aiKeyCancel').onclick=()=>{aiKeyFor=null;keyMsg('');renderAI()};
