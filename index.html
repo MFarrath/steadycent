@@ -1239,7 +1239,7 @@ if(STANDALONE&&'serviceWorker' in navigator)addEventListener('load',()=>navigato
 let dataReady=false;
 // new entries default to the month being viewed (same day of month, capped at its last day); today if viewing this month
 function defaultDate(){const t=today();if(cycOn()){const c=cycView();return t>=c.a&&t<=c.b?t:c.b<t?c.b:c.a}if(view===t.slice(0,7)||view>t.slice(0,7))return t;const [y,m]=view.split('-').map(Number),last=new Date(y,m,0).getDate();return view+'-'+pad(Math.min(+t.slice(8,10),last))}
-const hasData=()=>all.some(x=>x.kind&&x.kind!=='settings'&&x.kind!=='prefs');
+const hasData=()=>receipts.length>0||incomes.length>0||recs.length>0||all.some(x=>x.kind==='goal'); // counts what's actually shown, so deleted bank transactions don't count
 let all=[], receipts=[], recs=[], store=null, view=ymNow(), editing=null, delArmed=false;
 let incomes=[];
 const INC={k:'income',n:'Income',c:'#1d6a93'};
