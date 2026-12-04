@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="SteadyCent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-6 -4 52 52%22%3E%3Crect x=%22-6%22 y=%22-4%22 width=%2252%22 height=%2252%22 rx=%2211%22 fill=%22%23252E37%22/%3E%3Ccircle cx=%2220%22 cy=%2218%22 r=%2216%22 fill=%22%2364E4A7%22/%3E%3Cpath d=%22M25.6 12.6a7.4 7.4 0 1 0 0 10.8%22 fill=%22none%22 stroke=%22%23252E37%22 stroke-width=%223.2%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M20 7.2v21.6%22 stroke=%22%23252E37%22 stroke-width=%222.6%22 stroke-linecap=%22round%22/%3E%3Crect x=%225%22 y=%2238.5%22 width=%2230%22 height=%222.8%22 rx=%221.4%22 fill=%22%23F8FAFC%22 opacity=%22.9%22/%3E%3C/svg%3E">
 <script>try{if(localStorage.getItem('steadycent-lock'))document.documentElement.classList.add('applocked')}catch(e){}try{var t=localStorage.getItem('receipt-budget-theme');if(t==='light'||t==='dark')document.documentElement.style.colorScheme=t}catch(e){}</script>
-<style>html{font-size:17px}@supports (-webkit-touch-callout:none) and (font:-apple-system-body){html{font:-apple-system-body}}
+<style>html{font-size:17px}
+*{touch-action:manipulation} /* no double-tap zoom; pinch zoom still works */@supports (-webkit-touch-callout:none) and (font:-apple-system-body){html{font:-apple-system-body}}
 
 /* VOICE: calm, practical pocket money tool; the finding first, then how to act on it.
    IDEA: a survey map of your spending; each month is a region, each category a contour.
@@ -274,6 +275,10 @@ body.locked{overflow:hidden}
 .aikey .krow button{flex:1;margin:0}
 .airow .tick{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:0.8235rem;font-weight:800;flex:none}
 .airow.on .tick{background:var(--brand);border-color:var(--brand);color:#fff}
+.pbadge{font-style:normal;font-size:0.6471rem;font-weight:800;letter-spacing:.03em;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--brand) 22%,transparent);color:var(--ink);margin-left:4px;vertical-align:1px}
+.coachBtn .pb{position:absolute;top:-6px;right:-10px;font-size:0.5882rem;font-weight:800;letter-spacing:.03em;padding:2px 6px;border-radius:999px;background:var(--land);color:var(--ink);border:1.5px solid color-mix(in srgb,var(--brand) 45%,var(--line))}
+.coachBtn.locked svg{opacity:.6}
+.pList{margin:0 0 10px;padding-left:20px;display:grid;gap:4px}
 .soon{font-style:normal;font-size:0.6471rem;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--line);color:var(--ink);margin-left:4px;vertical-align:2px}
 .scrollbox{max-height:min(480px,62vh);overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;border-radius:12px;
   background:linear-gradient(var(--land) 30%,transparent) top/100% 28px no-repeat local,linear-gradient(transparent,var(--land) 70%) bottom/100% 28px no-repeat local,
@@ -520,6 +525,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <button type="button" class="wopt primary" id="wAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><b>Add your first entry</b><small>Scan a receipt, upload a bill, or add your pay</small></span><i aria-hidden="true">›</i></button>
     <button type="button" class="wopt" id="wImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.5 12 4l8.5 5.5M5.5 10.5v7M9.8 10.5v7M14.2 10.5v7M18.5 10.5v7M3.5 20h17"/></svg><span><b>Import a bank statement</b><small>A CSV or PDF statement from internet banking fills in past months</small></span><i aria-hidden="true">›</i></button>
     <p class="wcur"><span>Currency</span> <button type="button" class="curbtn" id="wCurSel" aria-haspopup="dialog"><span class="cb"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></p>
+    <p class="wfoot" id="wPro" hidden>Money tips ✨ and smarter AI scanning <em class="pbadge">PRO</em> <button type="button" class="link" id="wProBtn">Coming soon</button></p>
     <p class="wfoot">Just looking around? <button type="button" class="link" id="sampleBtn">Try it with sample data</button></p>
     <p class="wfoot">Moving from another phone? <label class="link" for="wRestoreIn" role="button" tabindex="0" id="wRestore">Restore a backup file</label><input type="file" id="wRestoreIn" accept=".json,application/json" hidden></p>
   </section>
@@ -857,7 +863,17 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <div class="acts"><button type="submit" class="save">Add to goal</button></div>
   </form>
 </div>
-<button type="button" class="coachBtn" id="coachBtn" aria-label="Money tips from your AI assistant" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg></button>
+<button type="button" class="coachBtn" id="coachBtn" aria-label="Money tips from your AI assistant" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span class="pb" aria-hidden="true" hidden>PRO</span></button>
+<div class="shade" id="pshade">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pH">
+    <header><h2 id="pH" style="flex:1;margin:0">Part of SteadyCent Pro</h2><button type="button" class="x" aria-label="Close">✕</button></header>
+    <p id="pWhat" style="margin-top:0"></p>
+    <p style="margin-bottom:4px"><b>Pro includes:</b></p>
+    <ul class="pList"><li>Money tips ✨ based on your own spending</li><li>Every item on a receipt listed and sorted into categories</li><li>PDF bank statements read for you</li><li>Smarter sorting when you import from your bank</li></ul>
+    <p><b>SteadyCent Pro is coming soon.</b> If you already have a Claude, Gemini or ChatGPT key, you can use these features today with your own AI.</p>
+    <div class="acts"><button type="button" class="del x" style="color:var(--ink)">Not now</button><button type="button" class="save" id="pOwn">Use my own AI</button></div>
+  </div>
+</div>
 <button type="button" class="fab" id="addBtn" aria-label="Add a receipt, bill or income" aria-haspopup="dialog" aria-controls="ashade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <div class="shade" id="ashade">
@@ -964,7 +980,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <header><h2 id="bH" style="flex:1;margin:0">Import bank transactions</h2><button type="button" class="x" aria-label="Close">✕</button></header>
     <div id="bStep1">
       <p style="margin-top:0">Choose a <b>CSV</b> export or a <b>PDF statement</b> from your internet banking (most banks work). You’ll check everything before it’s added.</p>
-      <p class="split" style="margin-top:-4px">CSV is quickest and exact. PDF statements are read by the AI assistant, so give the list a quick check.</p>
+      <p class="split" style="margin-top:-4px" id="bPdfNote">CSV is quickest and exact. PDF statements are read by the AI assistant, so give the list a quick check.</p>
       <label class="btn save" style="width:100%">Choose CSV or PDF file<input type="file" id="bFile" accept=".csv,text/csv,text/plain,application/vnd.ms-excel,.pdf,application/pdf"></label>
       <p class="reading err" id="bErr" hidden></p>
     </div>
@@ -1959,7 +1975,7 @@ async function processFile(f){
     const r=text.trim()?readRules(text):null;
     stopFx();
     if(!r||(r.total==null&&!r.date&&!r.merchant)){rd.className='reading err';
-      rd.textContent=noReader&&!navigator.onLine?'The receipt reader hasn’t been saved on this phone yet. Open SteadyCent once while connected to the internet and it will work offline after that. For now, fill in the details below.':STANDALONE||isPdf?'Couldn’t pick out the details. Fill them in below, or turn on AI (☰ → Settings → AI assistant) for smarter reading.':'AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';
+      rd.textContent=noReader&&!navigator.onLine?'The receipt reader hasn’t been saved on this phone yet. Open SteadyCent once while connected to the internet and it will work offline after that. For now, fill in the details below.':STANDALONE?'Couldn’t pick out the details. Fill them in below. Smarter reading comes with SteadyCent Pro (coming soon), or your own AI in ☰ → Settings → AI assistant.':isPdf?'Couldn’t pick out the details. Fill them in below, or turn on AI (☰ → Settings → AI assistant) for smarter reading.':'AI reading is off (☰ → Settings → AI assistant). Fill in the details below.';
       setTimeout(()=>$('#fMerchant').focus(),50);return}
     Object.assign(editing,{merchant:r.merchant||'',total:r.total!=null?r.total:'',date:r.date||defaultDate(),items:[]});
     if(r.category)editing.category=r.category;
@@ -1971,6 +1987,7 @@ async function processFile(f){
     rd.className='reading ok';
     rd.textContent='✓ Read on this phone, without AI. Please check the shop, date, total and category'+(r.sure?'':' (the total was a best guess)')+'.'+(miss.length?' Couldn’t find the '+miss.join(' or ')+'.':'');
     if($('#fMatch').value) rd.textContent+=' It looks like one of your regular bills, so it will replace that payment rather than count twice.';
+    if(STANDALONE) rd.textContent+=' Every item listed and sorted into categories comes with SteadyCent Pro.';
     return;
   }
   try{
@@ -2318,7 +2335,8 @@ async function pdfPagesText(file){
 }
 async function pdfStatementRows(f){
   const msg=(t,err)=>{const e=$('#bErr');e.hidden=false;e.className='reading'+(err?' err':'');if(err)e.textContent=t;else{e.innerHTML='<span class="spin"></span><span></span>';e.lastChild.textContent=t}};
-  if(!aiOn()){msg('Reading PDF statements uses the AI assistant, which is turned off (☰ → Settings → AI assistant). You can import a CSV instead.',true);return null}
+  if(!aiOn()){if(STANDALONE){msg('Reading PDF statements is part of SteadyCent Pro (coming soon), or use your own AI. You can import a CSV now.',true);proGate('pdf')}
+    else msg('Reading PDF statements uses the AI assistant, which is turned off (☰ → Settings → AI assistant). You can import a CSV instead.',true);return null}
   msg('Opening your statement…');
   let pages;try{pages=await pdfPagesText(f)}catch(e){msg('Couldn’t open that PDF. It may be password-protected. Try a CSV export instead.',true);return null}
   if(pages.join('').trim().length<80){msg('This PDF looks like a scanned image, so there’s no text to read. Download the statement as a PDF from internet banking again, or export a CSV.',true);return null}
@@ -2420,7 +2438,7 @@ function build(){
   else if(mine&&lastD&&lastD>=mine) note='This file overlaps dates you already have in the app. Anything you scanned or set up for the same dates could be counted twice.';
   if(!B.rangeSet){$('#bFrom').value=first||'';$('#bTo').value=to||''}
   $('#bToNote').textContent=note;$('#bToNote').hidden=!note;
-  $('#bInfo').className='reading';$('#bInfo').textContent=tx.length?`Found ${tx.length} transactions in ${B.name} (${fmtD(first)} – ${fmtD(lastD)}).`+(aiOn()?'':' Categories picked using built-in rules; change any that look wrong.'):'No transactions found with these columns. Open “Columns” below and check them.';
+  $('#bInfo').className='reading';$('#bInfo').textContent=tx.length?`Found ${tx.length} transactions in ${B.name} (${fmtD(first)} – ${fmtD(lastD)}).`+(aiOn()?'':' Categories picked using built-in rules; change any that look wrong.'+(STANDALONE?' Smarter sorting is part of SteadyCent Pro.':'')):'No transactions found with these columns. Open “Columns” below and check them.';
   renderPayees();
 }
 const fmtD=d=>d?new Date(d+'T00:00').toLocaleDateString(LOC,{day:'numeric',month:'short',year:'numeric'}):'';
@@ -3414,7 +3432,14 @@ function aiDigest(){
 }
 const CKEY='steadycent-tips';
 const aiName=()=>(AI_PROVIDERS.find(p=>p.k===aiChoice())||{}).n||'AI';
-function renderCoachBtn(){$('#coachBtn').hidden=!aiOn()||!hasData()}
+function proLocked(){return STANDALONE&&!aiOn()} // public app with No AI: AI-only features show as Pro
+function renderCoachBtn(){const L=proLocked(),b=$('#coachBtn');b.hidden=!hasData()||(!aiOn()&&!L);b.classList.toggle('locked',L);b.querySelector('.pb').hidden=!L;
+  b.setAttribute('aria-label',L?'Money tips (SteadyCent Pro)':'Money tips from your AI assistant');
+  const w=$('#wImport small'),s=$('#importBtn small'),n=$('#bPdfNote');
+  if(w)w.innerHTML=L?'A CSV statement from internet banking fills in past months. PDF statements <em class="pbadge">PRO</em>':'A CSV or PDF statement from internet banking fills in past months';
+  if(s)s.innerHTML=L?'A CSV statement fills in past months. PDF statements <em class="pbadge">PRO</em>':'A CSV or PDF statement fills in past months';
+  {const wp=$('#wPro');if(wp)wp.hidden=!L;}
+  if(n)n.textContent=L?'CSV is quickest and exact. Reading PDF statements is part of SteadyCent Pro (coming soon), or use your own AI.':'CSV is quickest and exact. PDF statements are read by the AI assistant, so give the list a quick check.';}
 function coachCache(){try{return JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){return null}}
 function showTips(c){
   const b=$('#coachBody');
@@ -3451,7 +3476,12 @@ Return ONLY JSON: {"headline": string (one sentence overview), "tips": [{"title"
 }
 function openCoach(){$('#coachShade').classList.add('open');$('#coachFoot').textContent='Tips come from '+aiName()+' using summaries of your spending (no photos or notes). They’re suggestions, not financial advice.';$('#coachA').hidden=true;$('#coachQ').value='';loadTips(false)}
 const closeCoach=()=>$('#coachShade').classList.remove('open');
-$('#coachBtn').onclick=openCoach;
+$('#coachBtn').onclick=()=>proLocked()?proGate('tips'):openCoach();
+const PRO_WHY={tips:'Money tips use AI to look at your own spending and suggest where you could save.',pdf:'Reading PDF bank statements uses AI.'};
+$('#wProBtn').onclick=()=>proGate('tips');
+function proGate(k){$('#pWhat').textContent=PRO_WHY[k]||'This feature uses AI.';$('#pshade').classList.add('open')}
+$('#pshade').addEventListener('click',e=>{if(e.target.id==='pshade'||e.target.closest('.x'))$('#pshade').classList.remove('open')});
+$('#pOwn').onclick=()=>{$('#pshade').classList.remove('open');document.querySelectorAll('.shade.open').forEach(s=>s.classList.remove('open'));openSettings();ownOpen=true;$('#aiPanel').hidden=false;$('#aiToggle').setAttribute('aria-expanded','true');renderAI();setTimeout(()=>$('#aiFold').scrollIntoView({block:'start',behavior:'smooth'}),120)};
 $('#coachShade').addEventListener('click',e=>{if(e.target.id==='coachShade'||e.target.closest('.x'))closeCoach()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCoach()});
 $('#coachForm').addEventListener('submit',async e=>{
