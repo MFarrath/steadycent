@@ -1234,8 +1234,9 @@ const ymShort=ym=>ymDate(ym).toLocaleString(LOC,{month:'short'});
 const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const use=n=>(window.claude&&window.claude.use)?window.claude.use(n).catch(()=>null):Promise.resolve(null);
 
-const STANDALONE=/(^|\.)(github\.io|steadycent\.(?:net|com))$/.test(location.hostname); // public web version (and later the iPhone build): no Claude account features
-if(STANDALONE&&'serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); // saves the app and its receipt reader on the phone, so both work offline
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()); // running inside the iPhone or Android app
+const STANDALONE=NATIVE||/(^|\.)(github\.io|steadycent\.(?:net|com))$/.test(location.hostname); // public web version (and later the iPhone build): no Claude account features
+if(STANDALONE&&!NATIVE&&'serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); // saves the app and its receipt reader on the phone, so both work offline
 let dataReady=false;
 // new entries default to the month being viewed (same day of month, capped at its last day); today if viewing this month
 function defaultDate(){const t=today();if(cycOn()){const c=cycView();return t>=c.a&&t<=c.b?t:c.b<t?c.b:c.a}if(view===t.slice(0,7)||view>t.slice(0,7))return t;const [y,m]=view.split('-').map(Number),last=new Date(y,m,0).getDate();return view+'-'+pad(Math.min(+t.slice(8,10),last))}
