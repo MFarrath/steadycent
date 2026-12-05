@@ -152,7 +152,11 @@ input,select,textarea{font:inherit;font-size:0.9412rem;color:var(--ink);backgrou
 .ichips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 12px 34px}
 .chip.sm{min-height:40px;font-size:0.8235rem;padding:0 11px}
 .ichips .link{font-size:0.8235rem;min-height:36px}
-.additem{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 46px;gap:6px;margin-bottom:8px}
+.additem{display:grid;grid-template-columns:minmax(0,1fr) 42px 6.5em 46px;gap:6px;margin-bottom:8px}
+.negb[aria-pressed="true"]{background:var(--good)!important;color:var(--land)}
+.iedit{display:grid;grid-template-columns:minmax(0,1fr) 42px 6.5em;gap:6px;padding:4px 12px 8px 34px}
+.iedit button{background:var(--line);font-size:1.1765rem;min-height:44px}
+.ip.disc{color:var(--good)}
 .additem button{background:var(--line);font-size:1.1765rem;min-height:46px}
 .additem button.save{background:var(--ink);color:var(--land);font-size:0.9412rem}
 .split{font-size:0.8235rem;margin:0 0 14px;color:var(--soft)}
@@ -925,6 +929,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <ul class="items" id="items"></ul>
     <div class="additem">
       <input id="iName" placeholder="Add an item, e.g. Headphones" autocomplete="off" aria-label="Item name">
+      <button type="button" id="iNeg" class="negb" aria-pressed="false" aria-label="Discount: take this amount off" title="Discount">−</button>
       <input id="iPrice" type="number" inputmode="decimal" step="0.01" placeholder="Price" aria-label="Item price">
       <button type="button" id="iAdd" aria-label="Add item">＋</button>
     </div>
@@ -1331,10 +1336,11 @@ function sum(list){return list.reduce((a,r)=>a+(Number(r.total)||0),0)}
 // A receipt's total, divided between categories by its priced items (in proportion, so GST rounding and discounts share out evenly).
 function splits(r){
   const t=Number(r.total)||0, base=catOf(r.category).k;
-  const it=(r.items||[]).filter(i=>i&&isFinite(i.price)&&i.price>0);
-  const S=it.reduce((a,i)=>a+Number(i.price),0);
-  if(!S) return {[base]:t};
+  const it=(r.items||[]).filter(i=>i&&i.price!==null&&i.price!==''&&isFinite(i.price)&&Number(i.price)!==0); // discounts are negative and reduce their category
   const o={};for(const i of it){const k=i.category?catOf(i.category).k:base;o[k]=(o[k]||0)+Number(i.price)}
+  for(const k in o) if(o[k]<=0) delete o[k];
+  const S=Object.values(o).reduce((a,v)=>a+v,0);
+  if(!S) return {[base]:t};
   for(const k in o) o[k]=o[k]/S*t;
   return o;
 }
@@ -1599,12 +1605,13 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b
 let openItem=-1;
 function renderItems(){
   const it=editing.items, base=editing.category||'other';
-  $('#itemsSum').textContent=it.length?'Items · tap one to give it a different category':'Items (optional) · add some to split this receipt';
+  $('#itemsSum').textContent=it.length?'Items · tap one to edit it or change its category':'Items (optional) · add some to split this receipt';
   $('#items').innerHTML=it.map((i,n)=>{
     const k=i.category||base, c=catOf(k), open=openItem===n;
-    const price=isFinite(i.price)&&i.price!==null&&i.price!==''?money(i.price):'';
+    const has=isFinite(i.price)&&i.price!==null&&i.price!=='', neg=has&&Number(i.price)<0, price=has?money(i.price):'';
+    const edit=open?`<div class="iedit"><input data-e="name" value="${esc(i.name)}" maxlength="80" aria-label="Item name" autocomplete="off"><button type="button" class="negb" data-e="neg" aria-pressed="${neg}" aria-label="Discount: take this amount off" title="Discount">−</button><input data-e="price" type="number" inputmode="decimal" step="0.01" placeholder="Price" value="${has?Math.abs(Number(i.price)).toFixed(2):''}" aria-label="Item price"></div>`:'';
     const picker=open?`<div class="ichips">${catsByUse().map(cc=>`<button type="button" class="chip sm" data-ic="${cc.k}" aria-pressed="${cc.k===k}" style="${cc.k===k?'background:'+ink(cc.c):''}">${esc(cc.n)}</button>`).join('')}${i.category?'<button type="button" class="link" data-reset>Same as receipt</button>':''}<button type="button" class="link" data-rm>Remove item</button></div>`:'';
-    return `<li class="${open?'open':''}"><button type="button" class="it" data-n="${n}" aria-expanded="${open}"><span class="dot" style="background:${c.c}"></span><span class="in"><span>${esc(i.name)}</span><small>${esc(c.n)}${i.category?' · changed':''}</small></span><span class="ip">${esc(price)}</span></button>${picker}</li>`;
+    return `<li class="${open?'open':''}"><button type="button" class="it" data-n="${n}" aria-expanded="${open}"><span class="dot" style="background:${c.c}"></span><span class="in"><span>${esc(i.name)}</span><small>${esc(c.n)}${i.category?' · changed':''}</small></span><span class="ip${neg?' disc':''}">${esc(price)}</span></button>${edit}${picker}</li>`;
   }).join('');
   renderSplit();
 }
@@ -1612,7 +1619,7 @@ function renderSplit(){
   const total=parseFloat($('#fTotal').value)||0, p=$('#split');
   const s=splits({total,items:editing.items,category:editing.category});
   const ks=Object.keys(s).sort((a,b)=>s[b]-s[a]);
-  const priced=editing.items.filter(i=>isFinite(i.price)&&i.price>0).reduce((a,i)=>a+Number(i.price),0);
+  const priced=editing.items.filter(i=>i.price!==null&&i.price!==''&&isFinite(i.price)).reduce((a,i)=>a+Number(i.price),0);
   if(ks.length<2){p.hidden=true;return}
   p.hidden=false;
   p.innerHTML='Counts as '+ks.map(k=>`<b>${esc(catOf(k).n)} ${esc(money(s[k]))}</b>`).join(' · ')+
@@ -1624,18 +1631,36 @@ $('#items').addEventListener('click',e=>{
   const row=e.target.closest('.it'), ic=e.target.closest('[data-ic]');
   if(row){const n=Number(row.dataset.n);openItem=openItem===n?-1:n;renderItems();return}
   const item=editing.items[openItem]; if(!item)return;
+  if(e.target.closest('[data-e="neg"]')){const b=e.target.closest('[data-e="neg"]'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);const v=parseFloat(b.parentNode.querySelector('[data-e="price"]').value);item.price=isFinite(v)?Math.round(Math.abs(v)*100)/100*(on?-1:1):null;itemRowText(openItem);renderSplit();return}
+  if(e.target.closest('.iedit'))return;
   if(ic){const k=ic.dataset.ic;item.category=k===(editing.category||'other')?null:k;openItem=-1}
   else if(e.target.closest('[data-reset]')){item.category=null;openItem=-1}
   else if(e.target.closest('[data-rm]')){editing.items.splice(openItem,1);openItem=-1}
   else return;
   renderItems();
 });
+// Editing an item that's already been added: name and price update as you type
+$('#items').addEventListener('input',e=>{
+  const f=e.target.closest('[data-e]'), item=editing&&editing.items[openItem]; if(!f||!item)return;
+  if(f.dataset.e==='name'){const v=f.value.trim();if(v)item.name=v.slice(0,80)}
+  if(f.dataset.e==='price'){const v=parseFloat(f.value),nb=f.parentNode.querySelector('[data-e="neg"]');if(isFinite(v)&&v<0){nb.setAttribute('aria-pressed','true');f.value=String(Math.abs(v))}const on=nb.getAttribute('aria-pressed')==='true';item.price=isFinite(v)?Math.round(Math.abs(v)*100)/100*(on?-1:1):null;renderSplit()}
+  itemRowText(openItem);
+});
+function itemRowText(n){
+  const li=$('#items').children[n], i=editing.items[n]; if(!li||!i)return;
+  const has=isFinite(i.price)&&i.price!==null&&i.price!=='', ip=li.querySelector('.ip');
+  li.querySelector('.in>span').textContent=i.name; ip.textContent=has?money(i.price):''; ip.classList.toggle('disc',has&&Number(i.price)<0);
+}
+$('#iNeg').onclick=()=>{const b=$('#iNeg'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);$('#iPrice').placeholder=on?'Discount':'Price';$('#iPrice').focus()};
 function addItem(){
-  const name=$('#iName').value.trim(), price=parseFloat($('#iPrice').value);
+  let name=$('#iName').value.trim(), price=parseFloat($('#iPrice').value);
+  const neg=$('#iNeg').getAttribute('aria-pressed')==='true'||(isFinite(price)&&price<0);
+  if(!name&&neg&&isFinite(price))name='Discount';
+  if(isFinite(price)) price=Math.abs(price)*(neg?-1:1);
   if(!name){$('#iName').focus();return}
   const pc=pendingItem&&pendingItem.key===name.toLowerCase()&&pendingItem.cat!==(editing.category||'other')?pendingItem.cat:null;pendingItem=null;
   editing.items.push({name:name.slice(0,80),price:isFinite(price)?Math.round(price*100)/100:null,category:pc});
-  $('#iName').value='';$('#iPrice').value='';openItem=editing.items.length-1;renderItems();$('#iName').focus();
+  $('#iName').value='';$('#iPrice').value='';$('#iNeg').setAttribute('aria-pressed','false');$('#iPrice').placeholder='Price';openItem=editing.items.length-1;renderItems();$('#iName').focus();
 }
 $('#iAdd').onclick=addItem;
 for(const id of ['#iName','#iPrice']) $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addItem()}});
@@ -1645,7 +1670,7 @@ function fillForm(r){
   $('#fDate').value=r.date||today();
   $('#fNote').value=r.note||'';
   chips(r.category||'other');
-  openItem=-1;$('#iName').value='';$('#iPrice').value='';
+  openItem=-1;$('#iName').value='';$('#iPrice').value='';$('#iNeg').setAttribute('aria-pressed','false');$('#iPrice').placeholder='Price';
   renderItems();renderMatch(false);
   const ph=$('#photo'); if(r.photo){ph.src=r.photo;ph.hidden=false}else{ph.hidden=true;ph.removeAttribute('src')}
 }
