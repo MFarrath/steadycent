@@ -38,7 +38,7 @@ h1{font-size:clamp(2.1rem,5.4vw,3.3rem);line-height:1.08;letter-spacing:-.025em;
 .stores{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
 .store{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:6px 18px 6px 14px;border-radius:14px;background:light-dark(#0F172A,#F1F5F9);color:light-dark(#fff,#0F172A);text-decoration:none;font-weight:700;font-size:1.05rem;line-height:1.1}
 .store:hover{filter:brightness(1.15)}
-.store svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.store img{width:30px;height:30px;flex:none}
 .store small{display:block;font-size:.7rem;font-weight:600;opacity:.8;letter-spacing:.01em}
 .small{font-size:.88rem;color:var(--soft);margin:14px 0 0}
 .phone{justify-self:center;width:min(300px,78vw);border-radius:38px;padding:9px;background:light-dark(#0F172A,#020617);box-shadow:0 30px 60px -20px rgba(15,23,42,.35)}
