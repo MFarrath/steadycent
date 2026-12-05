@@ -155,6 +155,12 @@ input,select,textarea{font:inherit;font-size:0.9412rem;color:var(--ink);backgrou
 .additem{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 46px;gap:6px;margin-bottom:8px}
 .adddisc{display:grid;grid-template-columns:minmax(0,1fr) auto 46px;gap:6px;margin-bottom:8px}
 .adddisc>button{background:var(--line);font-size:1.1765rem;min-height:46px}
+.bseg{justify-self:start;width:max-content;margin-top:2px}
+.mlist{display:grid;gap:6px;margin-top:6px}
+.mhint{margin:2px 0;font-size:0.8235rem;color:var(--soft)}
+.mopt{display:grid;gap:1px;justify-items:start;justify-content:start;text-align:left;width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--sea);color:var(--ink);font-size:0.9412rem}
+.mopt small{color:var(--soft);font-size:0.8235rem}
+.mopt[aria-pressed="true"]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--sea))}
 .dseg{display:flex;gap:2px;background:var(--line);border-radius:12px;padding:3px}
 .dseg button{min-width:42px;min-height:38px;padding:0 10px;background:transparent;font-weight:700;border-radius:9px;color:var(--soft)}
 .dseg button[aria-pressed="true"]{background:var(--land);color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
@@ -943,7 +949,11 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
       <button type="button" id="dAdd" aria-label="Add discount" title="Add discount">✓</button>
     </div>
     <p class="split" id="split" hidden></p>
-    <label class="f" id="matchWrap" hidden>Is this one of your regular bills?<select id="fMatch"></select></label>
+    <div class="f" id="matchWrap" hidden style="display:grid;gap:4px;margin-bottom:12px;font-size:0.8235rem;color:var(--soft)"><span id="matchQ">Is this one of your regular bills?</span>
+      <div class="dseg bseg" role="group" aria-labelledby="matchQ"><button type="button" id="mNo" aria-pressed="true">No</button><button type="button" id="mYes" aria-pressed="false">Yes</button></div>
+      <div class="mlist" id="matchList" hidden></div>
+      <input type="hidden" id="fMatch">
+    </div>
     <label class="f">Note (optional)<input id="fNote" autocomplete="off"></label>
     <div class="dupwarn" id="dupWarn" hidden><div class="dw"></div>
       <div class="two"><button type="button" class="save" id="dupMerge" style="min-height:42px;font-size:0.8824rem">Merge them</button><button type="button" class="addreg" id="dupKeep" style="margin:0">Save anyway</button></div></div>
@@ -1705,7 +1715,7 @@ function openSheet(r,isNew,kindLabel){
   editing.items=(Array.isArray(r.items)?r.items:[]).filter(i=>i&&i.name).map(i=>({name:i.name,price:i.price,category:i.category?catOf(i.category).k:null}));
   $('#shH').textContent=isNew?(kindLabel==='bill'?'New bill':'New receipt'):(r.bank?'Bank transaction':'Edit receipt');
   $('#del').hidden=isNew; $('#del').classList.remove('arm'); $('#del').textContent='Delete';
-  $('#reading').hidden=true;$('#fMatch').innerHTML='';$('#dupWarn').hidden=true;
+  $('#reading').hidden=true;$('#fMatch').value='';$('#dupWarn').hidden=true;
   fillForm(editing);
   $('#shade').classList.add('open');
   if(!editing.scanning) setTimeout(()=>$('#fMerchant').focus(),50);
@@ -1745,18 +1755,29 @@ function matchCands(){
 }
 function renderMatch(auto){
   if(!editing)return;
-  const cands=matchCands(), sel=$('#fMatch'), keep=sel.value||editing.covers||'';
-  $('#matchWrap').hidden=!cands.length; if(!cands.length){sel.innerHTML='';return}
-  let pick=cands.some(c=>c.rec.id+'|'+c.oc.date===keep)?keep:'';
-  if(auto&&!pick){
-    const words=($('#fMerchant').value||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=4);
-    const hit=cands.find(c=>words.some(w=>c.rec.name.toLowerCase().includes(w)))||cands.find(c=>c.rec.category===editing.category&&['bills','housing'].includes(editing.category));
-    if(hit) pick=hit.rec.id+'|'+hit.oc.date;
-  }
-  sel.innerHTML='<option value="">No, count it as a separate expense</option>'+cands.map(c=>{const v=c.rec.id+'|'+c.oc.date;
-    return `<option value="${esc(v)}">Yes, it’s the ${esc(c.rec.name)} payment due ${esc(new Date(c.oc.date+'T00:00').toLocaleDateString(LOC,{day:'numeric',month:'short'}))} (usually ${esc(money(c.rec.amount))})</option>`}).join('');
-  sel.value=pick;
+  const all=matchCands(), seen=new Set(), inp=$('#fMatch'), keep=inp.value||editing.covers||'';
+  const cands=all.filter(c=>!seen.has(c.rec.id)&&seen.add(c.rec.id)); // each regular bill once, at its nearest due date
+  $('#matchWrap').hidden=!cands.length; if(!cands.length){inp.value='';matchC=[];return}
+  let pick=all.some(c=>c.rec.id+'|'+c.oc.date===keep)?keep:'';
+  if(pick&&!cands.some(c=>c.rec.id+'|'+c.oc.date===pick)){const k=all.find(c=>c.rec.id+'|'+c.oc.date===pick);cands[cands.findIndex(c=>c.rec.id===k.rec.id)]=k}
+  const words=($('#fMerchant').value||'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>=4);
+  const hit=cands.find(c=>words.some(w=>c.rec.name.toLowerCase().includes(w)))||cands.find(c=>c.rec.category===editing.category&&['bills','housing'].includes(editing.category));
+  matchC=cands; matchGuess=hit?hit.rec.id+'|'+hit.oc.date:'';
+  if(auto&&!pick&&hit) pick=matchGuess;
+  drawMatch(pick,!!pick);
 }
+// Regular-bill link: No / Yes, and when Yes, which bill it pays
+let matchC=[],matchGuess='';
+function drawMatch(pick,yes){
+  $('#fMatch').value=yes?pick:'';
+  $('#mYes').setAttribute('aria-pressed',yes);$('#mNo').setAttribute('aria-pressed',!yes);
+  const L=$('#matchList');L.hidden=!yes;
+  L.innerHTML=yes?'<p class="mhint">Which regular bill does this pay? It replaces that payment, so it isn’t counted twice.</p>'+matchC.map(c=>{const v=c.rec.id+'|'+c.oc.date;
+    return `<button type="button" class="mopt" data-v="${esc(v)}" aria-pressed="${v===pick}"><b>${esc(c.rec.name)}</b><small>Due ${esc(new Date(c.oc.date+'T00:00').toLocaleDateString(LOC,{day:'numeric',month:'short'}))} · usually ${esc(money(c.rec.amount))}</small></button>`}).join(''):'';
+}
+$('#mNo').onclick=()=>drawMatch('',false);
+$('#mYes').onclick=()=>drawMatch($('#fMatch').value||matchGuess||(matchC[0]?matchC[0].rec.id+'|'+matchC[0].oc.date:''),true);
+$('#matchList').addEventListener('click',e=>{const b=e.target.closest('.mopt');if(b)drawMatch(b.dataset.v,true)});
 $('#fDate').addEventListener('change',()=>renderMatch(false));
 async function setCover(key,rid){
   const [recId,date]=String(key).split('|');const rec=recs.find(r=>r.id===recId);if(!rec)return;
