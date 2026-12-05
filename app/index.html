@@ -2113,6 +2113,7 @@ async function processFile(f){
     rd.textContent=err&&err.code==='notreceipt'?'That doesn’t look like a receipt or bill. Try another file, or fill in the details below.'
       :err&&err.code==='rate_limited'?'Too many scans just now. Wait a minute, or fill in the details below.'
       :err&&err.code==='pro_limit'?'You’ve used this month’s SteadyCent Pro allowance. Fill in the details below; it resets at the start of next month.'
+      :err&&err.code==='pro_daily'?'You’ve reached today’s SteadyCent Pro limit (40 AI requests a day). Fill in the details below; it resets tomorrow.'
       :err&&err.code==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more (☰ → Settings → AI assistant). Fill in the details below.'
       :err&&(err.code==='bad_key'||err.code==='no_credit')?'Your AI key isn’t working ('+(err.code==='bad_key'?'not accepted':'no credit left')+'). Check it in ☰ → Settings → AI assistant, or fill in the details below.'
       :err&&(err.code==='none'||err.code==='not_granted'||err.code==='noimg')?'Automatic reading isn’t available here. Fill in the details below.'
@@ -2450,7 +2451,7 @@ ${chunks[i]}`;
         tx.push([d,String(t.description||'Bank transaction').replace(/\s+/g,' ').trim().slice(0,120),a.toFixed(2)]);
       }
     }
-  }catch(e){const c=e&&e.code;msg(c==='rate_limited'?'The AI assistant is busy. Wait a minute and try again.':c==='not_granted'?'The AI assistant wasn’t allowed. Choose the file again and tap Allow.':'Couldn’t read that statement. Try again, or import a CSV instead.',true);return null}
+  }catch(e){const c=e&&e.code;msg(/^pro_/.test(c||'')?aiErrText(c,'SteadyCent Pro'):c==='rate_limited'?'The AI assistant is busy. Wait a minute and try again.':c==='not_granted'?'The AI assistant wasn’t allowed. Choose the file again and tap Allow.':'Couldn’t read that statement. Try again, or import a CSV instead.',true);return null}
   if(!tx.length){msg('Couldn’t find any transactions in that PDF. Try a CSV export instead.',true);return null}
   $('#bErr').hidden=true;
   return [['Date','Description','Amount'],...tx];
@@ -3270,7 +3271,7 @@ async function proPost(path,body){
   catch(e){throw{code:e&&e.name==='AbortError'?'timeout':'network'}}finally{clearTimeout(tm)}
   let d=null;try{d=await r.json()}catch(e){}
   if(d&&d.usage)proUsage=d.usage;
-  if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?'pro_limit':r.status===503?'rate_limited':'error',status:r.status,msg:d&&d.message};
+  if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?(d&&d.error==='daily_limit'?'pro_daily':'pro_limit'):r.status===503?'rate_limited':'error',status:r.status,msg:d&&d.message};
   return d;
 }
 function proClient(){
@@ -3285,7 +3286,7 @@ function proClient(){
       if(!/event-stream/.test(r.headers.get('content-type')||'')){ // an error, or a server that answers in one go
         let d=null;try{d=await r.json()}catch(e){}
         if(d&&d.usage)proUsage=d.usage;
-        if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?'pro_limit':r.status===503?'rate_limited':'error',status:r.status};
+        if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?(d&&d.error==='daily_limit'?'pro_daily':'pro_limit'):r.status===503?'rate_limited':'error',status:r.status};
         const text=(d&&d.text)||'';if(o.onText)try{o.onText({text})}catch(e){}
         return text;
       }
@@ -3376,6 +3377,7 @@ const aiErrText=(c,who)=>c==='bad_key'?who+' didn’t accept that key. Check it 
   :c==='timeout'?who+' took too long to answer. Try again.'
   :c==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more.'
   :c==='pro_limit'?'You’ve used this month’s SteadyCent Pro allowance. It resets at the start of next month.'
+  :c==='pro_daily'?'You’ve reached today’s SteadyCent Pro limit (40 AI requests a day). It resets tomorrow.'
   :c==='network'?'Couldn’t reach '+who+'. Check your internet connection and that the key is correct.'
   :'Couldn’t reach '+who+'. Try again in a moment.';
 async function checkKey(k,key){ // throws {code} if the key doesn't work. Quick: asks the service to list its models instead of writing a reply
@@ -3627,7 +3629,7 @@ Return ONLY JSON: {"headline": string (one sentence overview), "tips": [{"title"
     const save={at:Date.now(),hash:dataHash(),headline:String(out.headline||'').slice(0,240),tips};
     try{localStorage.setItem(CKEY,JSON.stringify(save))}catch(e){}
     showTips(save);
-  }catch(e){const k=e&&e.code;coachMsg(k==='rate_limited'?aiName()+' is busy right now. Try again in a minute.':k==='not_granted'?aiName()+' wasn’t allowed for this app. Close this and tap ✨ again, then choose Allow.':k==='none'?'The AI assistant isn’t available here. Open SteadyCent from your Claude account.':'Couldn’t get tips just now. Try again in a moment.',true)}
+  }catch(e){const k=e&&e.code;coachMsg(/^pro_/.test(k||'')?aiErrText(k,'SteadyCent Pro'):k==='rate_limited'?aiName()+' is busy right now. Try again in a minute.':k==='not_granted'?aiName()+' wasn’t allowed for this app. Close this and tap ✨ again, then choose Allow.':k==='none'?'The AI assistant isn’t available here. Open SteadyCent from your Claude account.':'Couldn’t get tips just now. Try again in a moment.',true)}
   finally{coachBusy=false}
 }
 function openCoach(){$('#coachShade').classList.add('open');$('#coachFoot').textContent='Tips come from '+aiName()+' using summaries of your spending (no photos or notes). They’re suggestions, not financial advice.';$('#coachA').hidden=true;$('#coachQ').value='';loadTips(false)}
@@ -3651,7 +3653,7 @@ Answer their question using their actual numbers. Be specific and concise (under
 
 Question: ${q.slice(0,500)}`,{modelTier:'default',cache:false,onText:({text})=>{a.textContent=text}});
     a.textContent=(out&&out.text)||a.textContent;
-  }catch(err){a.className='coachA err';a.textContent=err&&err.code==='rate_limited'?'Busy right now. Try again in a minute.':'Couldn’t get an answer just now. Try again in a moment.'}
+  }catch(err){a.className='coachA err';a.textContent=err&&/^pro_/.test(err.code||'')?aiErrText(err.code,'SteadyCent Pro'):err&&err.code==='rate_limited'?'Busy right now. Try again in a minute.':'Couldn’t get an answer just now. Try again in a moment.'}
 });
 
 // ---------- settings page ----------
