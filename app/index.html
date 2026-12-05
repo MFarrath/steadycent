@@ -2071,6 +2071,17 @@ async function processFile(f){
     const canImg=!(lim&&!lim.images), hasText=src.text&&src.text.trim().length>40;
     if(!canImg&&!hasText) throw {code:'noimg'};
     const opts=canImg&&src.blobs.length?{images:src.blobs}:{};
+    // When the answer streams in (SteadyCent Pro), show the shop, date and total as soon as they arrive
+    let early=false;opts.onText=({text})=>{
+      if(early||!editing||editing.id!==id)return;
+      const t=String(text||'').match(/"total"\s*:\s*(-?\d+(?:\.\d+)?)\s*[,}\s]/);if(!t)return;early=true;
+      const m=text.match(/"merchant"\s*:\s*"((?:[^"\\]|\\.)*)"/),d=text.match(/"date"\s*:\s*"(\d{4}-\d{2}-\d{2})"/),fl=[];
+      if(m&&!$('#fMerchant').value.trim()){let v='';try{v=String(JSON.parse('"'+m[1]+'"')).slice(0,80)}catch(e){}if(v){$('#fMerchant').value=v;fl.push('#fMerchant')}}
+      if($('#fTotal').value===''&&isFinite(+t[1])){$('#fTotal').value=(+t[1]).toFixed(2);fl.push('#fTotal')}
+      if(d&&d[1]<=today()&&$('#fDate').value===startDate){$('#fDate').value=d[1];fl.push('#fDate')}
+      fl.forEach((s,i)=>{const el=$(s);el.classList.remove('flash');setTimeout(()=>{void el.offsetWidth;el.classList.add('flash')},i*110)});
+      steps.forEach(clearTimeout);say('Got the shop, date and total. Picking out the items…');later(8000,'Sorting items into categories…');later(18000,'Almost there. Long receipts take a little longer…');
+    };
     say('Reading the shop, date and total…');later(5000,'Picking out the items…');later(12000,'Sorting items into categories…');later(22000,'Almost there. Long receipts take a little longer…');
     let out;
     if(typeof sample.json==='function') out=await sample.json(PROMPT(src.text),opts);
@@ -3266,9 +3277,28 @@ function proClient(){
   const pass=proPass();if(!pass)return null;
   async function run(prompt,o={}){
     const imgs=[];for(const b of (o.images||[]))if(b&&IMG_OK.test(b.type||''))imgs.push({type:b.type,data:await b64blob(b)});
-    const d=await proPost('/v1/ai',{pass,prompt,images:imgs.slice(0,6)}),text=(d&&d.text)||'';
-    if(o.onText)try{o.onText({text})}catch(e){}
-    return text;
+    // The answer streams in as it's written, so a receipt's shop, date and total can show before the items finish.
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),150000);
+    let r;try{r=await fetch(PRO_URL+'/v1/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pass,prompt,images:imgs.slice(0,6),stream:true}),signal:ctl.signal})}
+    catch(e){clearTimeout(tm);throw{code:e&&e.name==='AbortError'?'timeout':'network'}}
+    try{
+      if(!/event-stream/.test(r.headers.get('content-type')||'')){ // an error, or a server that answers in one go
+        let d=null;try{d=await r.json()}catch(e){}
+        if(d&&d.usage)proUsage=d.usage;
+        if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?'pro_limit':r.status===503?'rate_limited':'error',status:r.status};
+        const text=(d&&d.text)||'';if(o.onText)try{o.onText({text})}catch(e){}
+        return text;
+      }
+      const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='',fin=false;
+      while(!fin){const c=await rd.read();if(c.done)break;buf+=dec.decode(c.value,{stream:true});let i;
+        while((i=buf.indexOf('\n\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+2);if(!ln.startsWith('data:'))continue;
+          let ev;try{ev=JSON.parse(ln.slice(5))}catch(e){continue}
+          if(typeof ev.t==='string'){text+=ev.t;if(o.onText)try{o.onText({text})}catch(e){}}
+          else if(ev.done){if(ev.usage)proUsage=ev.usage;fin=true}
+          else if(ev.error)throw{code:ev.error==='busy'?'rate_limited':'error'}}}
+      if(!fin)throw{code:'network'};
+      return text;
+    }catch(e){throw e&&e.name==='AbortError'?{code:'timeout'}:e}finally{clearTimeout(tm)}
   }
   const s=async(p,o)=>({text:await run(p,o)});
   s.json=async(p,o)=>jsonFrom(await run(p,o));
