@@ -360,6 +360,11 @@ body.fresh .themeFixed{right:max(14px,calc((100vw - 560px)/2 + 14px))}
 .swrap.l .swdel{display:flex}.swrap.r .swcat{display:flex}
 .supbtn{width:100%;min-height:50px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;font-weight:800;font-size:0.9412rem;background:light-dark(#FDE68A,#78350F);color:light-dark(#78350F,#FDE68A);border:0}
 .supbtn:active{transform:scale(.98)}
+.tipopts{display:grid;gap:8px;margin:0 0 12px}
+.tipopt{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;background:light-dark(#FEF3C7,#3B2A10);color:var(--ink);border:2px solid transparent;font-size:1rem;text-align:left}
+.tipopt .te{font-size:1.4rem;min-width:2.6em}.tipopt .tn{flex:1;font-weight:700}.tipopt b{font-weight:800}
+.tipopt:active{transform:scale(.98)}.tipopt.busy{opacity:.6;pointer-events:none}
+.tipload{margin:4px 0;color:var(--soft)}.tipfine{margin:0;color:var(--soft);font-size:0.8235rem}
 .wcur{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 0;color:var(--soft);font-size:0.8235rem}
 .curbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--sea);font-weight:700;font-size:0.9412rem;text-align:left;color:var(--ink)}
 .curbtn svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--soft);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -1146,6 +1151,15 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <label class="f"><span>Password</span><input id="bkpwIn" type="password" autocomplete="current-password"></label>
     <div class="reading err" id="bkpwMsg" hidden style="margin:0 0 10px"></div>
     <button type="button" class="save" id="bkpwGo" style="width:100%">Open backup</button>
+  </div>
+</div>
+<div class="shade" id="tipshade">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tipH">
+    <header><h2 id="tipH" style="flex:1;margin:0">Buy me a coffee</h2><button type="button" class="x" aria-label="Close">✕</button></header>
+    <p style="margin:0 0 12px">Thank you for thinking of it! SteadyCent is made by one person, and every tip helps keep it free, private and ad-free.</p>
+    <div class="tipopts" id="tipOpts"></div>
+    <div class="reading" id="tipMsg" hidden></div>
+    <p class="tipfine">A one-off thank you, paid through your Apple ID. Tips don’t unlock anything extra.</p>
   </div>
 </div>
 <div class="shade" id="lkshade">
@@ -4036,12 +4050,33 @@ $('#privBtn').onclick=openPriv;$('#privClose').onclick=closePriv;
 }
 
 // ---------- support / buy me a coffee ----------
-// Put the tipping page (or, in the App Store version, the tip-jar call) here later.
-const SUPPORT_URL='';
-$('#supBtn').onclick=()=>{
-  if(SUPPORT_URL){window.open(SUPPORT_URL,'_blank','noopener');return}
-  toast('Thanks so much! The coffee button is coming soon ☕');
-};
+// Tips are one-off in-app purchases (consumables) through Apple / Google, only in the phone apps.
+// The web app has no tip button (store-only payments).
+const TIPS=[{id:'net.steadycent.app.tip.coffee',n:'A coffee',e:'☕'},{id:'net.steadycent.app.tip.bigcoffee',n:'A big coffee',e:'☕☕'},{id:'net.steadycent.app.tip.coffeecake',n:'Coffee and cake',e:'☕🍰'}];
+let npP;
+const np=()=>{if(!NATIVE)return null;if(npP!==undefined)return npP;const C=window.Capacitor;
+  npP=(C&&C.Plugins&&C.Plugins.NativePurchases)||(C&&C.registerPlugin?C.registerPlugin('NativePurchases'):null);return npP};
+{const card=$('#supBtn').closest('section');if(card&&!np())card.hidden=true}
+let tipBusy=false;
+const tipSay=(t,ok)=>{const m=$('#tipMsg');m.hidden=!t;m.className='reading'+(ok?' ok':t?' err':'');m.textContent=t||''};
+async function openTips(){
+  $('#tipshade').classList.add('open');tipSay('');const box=$('#tipOpts');box.innerHTML='<p class="tipload">Loading…</p>';
+  const p=np();let found=[];
+  try{const r=await p.getProducts({productIdentifiers:TIPS.map(t=>t.id),productType:'inapp'});
+    const by={};for(const x of (r&&r.products)||[])by[x.identifier]=x;found=TIPS.filter(t=>by[t.id]).map(t=>Object.assign({},t,{price:by[t.id].priceString||''}))}catch(e){found=[]}
+  box.innerHTML=found.length?found.map(t=>`<button type="button" class="tipopt" data-tip="${esc(t.id)}"><span class="te" aria-hidden="true">${t.e}</span><span class="tn">${esc(t.n)}</span><b>${esc(t.price)}</b></button>`).join('')
+    :'<p class="tipload">Tips aren’t available just yet. Thanks so much for wanting to!</p>';
+}
+$('#supBtn').onclick=()=>{if(np())openTips()};
+$('#tipshade').addEventListener('click',async e=>{
+  if(e.target.id==='tipshade'||e.target.closest('.x')){if(!tipBusy)$('#tipshade').classList.remove('open');return}
+  const b=e.target.closest('[data-tip]');if(!b||tipBusy)return;
+  tipBusy=true;b.classList.add('busy');tipSay('');
+  try{await np().purchaseProduct({productIdentifier:b.dataset.tip,productType:'inapp',quantity:1,isConsumable:true});
+    tipSay('Thank you so much! ☕ Your support means a lot and helps keep SteadyCent going.',true);toast('Thank you! ☕')}
+  catch(err){const m=String(err&&(err.code||err.message)||'');if(!/cancel/i.test(m))tipSay('That didn’t go through. Please try again in a moment.')}
+  finally{tipBusy=false;b.classList.remove('busy')}
+});
 
 // ---------- swipe actions on entries ----------
 // Swipe an entry left to show Delete (tap twice to confirm), right to show Category.
