@@ -152,7 +152,12 @@ input,select,textarea{font:inherit;font-size:0.9412rem;color:var(--ink);backgrou
 .ichips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 12px 34px}
 .chip.sm{min-height:40px;font-size:0.8235rem;padding:0 11px}
 .ichips .link{font-size:0.8235rem;min-height:36px}
-.additem{display:grid;grid-template-columns:minmax(0,1fr) 42px 6.5em 46px;gap:6px;margin-bottom:8px}
+.additem{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 46px;gap:6px;margin-bottom:8px}
+.adddisc{display:grid;grid-template-columns:minmax(0,1fr) auto 46px;gap:6px;margin-bottom:8px}
+.adddisc>button{background:var(--line);font-size:1.1765rem;min-height:46px}
+.dseg{display:flex;gap:2px;background:var(--line);border-radius:12px;padding:3px}
+.dseg button{min-width:42px;min-height:38px;padding:0 10px;background:transparent;font-weight:700;border-radius:9px;color:var(--soft)}
+.dseg button[aria-pressed="true"]{background:var(--land);color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
 .negb[aria-pressed="true"]{background:var(--good)!important;color:var(--land)}
 .iedit{display:grid;grid-template-columns:minmax(0,1fr) 42px 6.5em;gap:6px;padding:4px 12px 8px 34px}
 .iedit button{background:var(--line);font-size:1.1765rem;min-height:44px}
@@ -929,9 +934,13 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <ul class="items" id="items"></ul>
     <div class="additem">
       <input id="iName" placeholder="Add an item, e.g. Headphones" autocomplete="off" aria-label="Item name">
-      <button type="button" id="iNeg" class="negb" aria-pressed="false" aria-label="Discount: take this amount off" title="Discount">−</button>
       <input id="iPrice" type="number" inputmode="decimal" step="0.01" placeholder="Price" aria-label="Item price">
       <button type="button" id="iAdd" aria-label="Add item" title="Add item">✓</button>
+    </div>
+    <div class="adddisc">
+      <input id="dAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="Discount (taken off)" aria-label="Discount amount">
+      <div class="dseg" role="group" aria-label="Discount type"><button type="button" id="dCur" aria-pressed="true" aria-label="Amount off">$</button><button type="button" id="dPct" aria-pressed="false" aria-label="Percentage off">%</button></div>
+      <button type="button" id="dAdd" aria-label="Add discount" title="Add discount">✓</button>
     </div>
     <p class="split" id="split" hidden></p>
     <label class="f" id="matchWrap" hidden>Is this one of your regular bills?<select id="fMatch"></select></label>
@@ -1651,16 +1660,33 @@ function itemRowText(n){
   const has=isFinite(i.price)&&i.price!==null&&i.price!=='', ip=li.querySelector('.ip');
   li.querySelector('.in>span').textContent=i.name; ip.textContent=has?money(i.price):''; ip.classList.toggle('disc',has&&Number(i.price)<0);
 }
-$('#iNeg').onclick=()=>{const b=$('#iNeg'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);$('#iPrice').placeholder=on?'Discount':'Price';$('#iPrice').focus()};
+// Discounts: always taken off; $ = an amount, % = a percentage of the items listed so far
+const curSym=()=>{if(!fmt)applyCur();const p=fmt.formatToParts(0).find(x=>x.type==='currency');return p?p.value:'$'};
+let discPct=false;
+function setDiscMode(pct,focus=true){discPct=pct;$('#dPct').setAttribute('aria-pressed',pct);$('#dCur').setAttribute('aria-pressed',!pct);$('#dAmt').placeholder=pct?'Discount % (taken off)':'Discount (taken off)';if(focus)$('#dAmt').focus()}
+$('#dCur').onclick=()=>setDiscMode(false);$('#dPct').onclick=()=>setDiscMode(true);
+function addDiscount(){
+  let v=Math.abs(parseFloat($('#dAmt').value));
+  if(!isFinite(v)||!v){$('#dAmt').focus();return}
+  let amt=v,name='Discount';
+  if(discPct){
+    v=Math.min(v,100);
+    const sub=editing.items.filter(i=>i.price!==null&&i.price!==''&&isFinite(i.price)&&Number(i.price)>0).reduce((a,i)=>a+Number(i.price),0);
+    if(!sub){const p=$('#split');p.hidden=false;p.textContent='Add the items first, then the percentage is taken off their total.';$('#iName').focus();return}
+    amt=sub*v/100;name='Discount ('+(Math.round(v*100)/100)+'%)';
+  }
+  editing.items.push({name,price:-Math.round(amt*100)/100,category:null});
+  $('#dAmt').value='';openItem=-1;renderItems();
+}
+$('#dAdd').onclick=addDiscount;
+$('#dAmt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addDiscount()}});
 function addItem(){
   let name=$('#iName').value.trim(), price=parseFloat($('#iPrice').value);
-  const neg=$('#iNeg').getAttribute('aria-pressed')==='true'||(isFinite(price)&&price<0);
-  if(!name&&neg&&isFinite(price))name='Discount';
-  if(isFinite(price)) price=Math.abs(price)*(neg?-1:1);
+  if(!name&&isFinite(price)&&price<0)name='Discount';
   if(!name){$('#iName').focus();return}
   const pc=pendingItem&&pendingItem.key===name.toLowerCase()&&pendingItem.cat!==(editing.category||'other')?pendingItem.cat:null;pendingItem=null;
   editing.items.push({name:name.slice(0,80),price:isFinite(price)?Math.round(price*100)/100:null,category:pc});
-  $('#iName').value='';$('#iPrice').value='';$('#iNeg').setAttribute('aria-pressed','false');$('#iPrice').placeholder='Price';openItem=editing.items.length-1;renderItems();$('#iName').focus();
+  $('#iName').value='';$('#iPrice').value='';openItem=editing.items.length-1;renderItems();$('#iName').focus();
 }
 $('#iAdd').onclick=addItem;
 for(const id of ['#iName','#iPrice']) $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addItem()}});
@@ -1670,7 +1696,7 @@ function fillForm(r){
   $('#fDate').value=r.date||today();
   $('#fNote').value=r.note||'';
   chips(r.category||'other');
-  openItem=-1;$('#iName').value='';$('#iPrice').value='';$('#iNeg').setAttribute('aria-pressed','false');$('#iPrice').placeholder='Price';
+  openItem=-1;$('#iName').value='';$('#iPrice').value='';$('#dAmt').value='';$('#dCur').textContent=curSym();setDiscMode(false,false);
   renderItems();renderMatch(false);
   const ph=$('#photo'); if(r.photo){ph.src=r.photo;ph.hidden=false}else{ph.hidden=true;ph.removeAttribute('src')}
 }
