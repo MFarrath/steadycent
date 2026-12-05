@@ -162,6 +162,8 @@ input,select,textarea{font:inherit;font-size:0.9412rem;color:var(--ink);backgrou
 .mopt small{color:var(--soft);font-size:0.8235rem}
 .mopt[aria-pressed="true"]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--sea))}
 .protest{margin:6px 2px 0;font-size:0.8235rem}
+.prouse{margin:2px 4px 4px;display:grid;gap:4px}.prouse small{color:var(--soft);font-size:0.8235rem}
+.pbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%;background:var(--brand);border-radius:3px}.pbar.low i{background:var(--warn)}
 .dseg{display:flex;gap:2px;background:var(--line);border-radius:12px;padding:3px}
 .dseg button{min-width:42px;min-height:38px;padding:0 10px;background:transparent;font-weight:700;border-radius:9px;color:var(--soft)}
 .dseg button[aria-pressed="true"]{background:var(--land);color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.18)}
@@ -2103,7 +2105,7 @@ async function processFile(f){
     stopFx();fillForm(editing);renderMatch(true);
     // fields light up one after another as they're filled in
     ['#fMerchant','#fTotal','#fDate','#chips','#items'].forEach((s,i)=>{const el=$(s);if(!el)return;el.classList.remove('flash');setTimeout(()=>{void el.offsetWidth;el.classList.add('flash')},i*110)});
-    rd.className='reading ok';rd.textContent='✓ Read it. Check the details and tap Save.';
+    rd.className='reading ok';rd.textContent='✓ Read it. Check the details and tap Save.'+(aiChoice()==='pro'?proLow():'');
     if($('#fMatch').value) rd.textContent+=' It looks like one of your regular bills, so it will replace that payment rather than count twice.';
     if(out.currency&&String(out.currency).toUpperCase()!==curCode()) rd.textContent+=' Heads up: this looks like it’s in '+String(out.currency).slice(0,3).toUpperCase()+'; enter the '+curCode()+' amount if it differs.';
   }catch(err){
@@ -2112,8 +2114,8 @@ async function processFile(f){
     rd.className='reading err';
     rd.textContent=err&&err.code==='notreceipt'?'That doesn’t look like a receipt or bill. Try another file, or fill in the details below.'
       :err&&err.code==='rate_limited'?'Too many scans just now. Wait a minute, or fill in the details below.'
-      :err&&err.code==='pro_limit'?'You’ve used this month’s SteadyCent Pro allowance. Fill in the details below; it resets at the start of next month.'
-      :err&&err.code==='pro_daily'?'You’ve reached today’s SteadyCent Pro limit (40 AI requests a day). Fill in the details below; it resets tomorrow.'
+      :err&&err.code==='pro_limit'?proOutWeek()+' Fill in the details below.'
+      :err&&err.code==='pro_daily'?proOutDay()+' For now, fill in the details below.'
       :err&&err.code==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more (☰ → Settings → AI assistant). Fill in the details below.'
       :err&&(err.code==='bad_key'||err.code==='no_credit')?'Your AI key isn’t working ('+(err.code==='bad_key'?'not accepted':'no credit left')+'). Check it in ☰ → Settings → AI assistant, or fill in the details below.'
       :err&&(err.code==='none'||err.code==='not_granted'||err.code==='noimg')?'Automatic reading isn’t available here. Fill in the details below.'
@@ -3264,7 +3266,14 @@ const setAiKey=(k,v)=>{const o=aiKeys();if(v)o[k]=v;else delete o[k];try{localSt
 const PRO_URL='https://pro.steadycent.net', PKEY='steadycent-pro';
 const proPass=()=>{try{return localStorage.getItem(PKEY)||''}catch(e){return ''}};
 const setProPass=v=>{try{v?localStorage.setItem(PKEY,v):localStorage.removeItem(PKEY)}catch(e){}};
-let proUsage=null,proBox=false;
+let proUsage=null,proBox=false,proAsked=false;
+// How the AI allowance is explained: "AI scans", 75 a week (tops up Monday), up to 25 a day
+const proDay=(s,full)=>{try{return new Date(s+'T12:00:00Z').toLocaleDateString('en-NZ',full?{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}:{weekday:'long',timeZone:'UTC'})}catch(e){return 'Monday'}};
+const proWeek=u=>u&&u.period==='week';
+const proLeft=u=>!u?'':proWeek(u)?'AI scans this week: '+u.left+' of '+u.limit+' left · tops up '+proDay(u.resetsOn):u.left+' of '+u.limit+' AI scans left';
+const proLow=()=>{const u=proUsage;return proWeek(u)&&u.left>0&&u.left<=10?' '+u.left+' AI scan'+(u.left===1?'':'s')+' left this week. They top up on '+proDay(u.resetsOn)+'.':''};
+const proOutWeek=()=>{const u=proUsage;return 'You’ve used this week’s '+(u&&u.limit||75)+' AI scans. They top up on '+(proWeek(u)?proDay(u.resetsOn,true):'Monday')+'. You can still add receipts without AI.'};
+const proOutDay=()=>'You’ve used today’s '+(proUsage&&proUsage.today&&proUsage.today.limit||25)+' AI scans. You can scan more tomorrow.';
 async function proPost(path,body){
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),150000);
   let r;try{r=await fetch(PRO_URL+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctl.signal})}
@@ -3376,8 +3385,8 @@ const aiErrText=(c,who)=>c==='bad_key'?who+' didn’t accept that key. Check it 
   :c==='model'?who+' couldn’t find the model SteadyCent uses. Please let the developer know.'
   :c==='timeout'?who+' took too long to answer. Try again.'
   :c==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more.'
-  :c==='pro_limit'?'You’ve used this month’s SteadyCent Pro allowance. It resets at the start of next month.'
-  :c==='pro_daily'?'You’ve reached today’s SteadyCent Pro limit (40 AI requests a day). It resets tomorrow.'
+  :c==='pro_limit'?proOutWeek()
+  :c==='pro_daily'?proOutDay()
   :c==='network'?'Couldn’t reach '+who+'. Check your internet connection and that the key is correct.'
   :'Couldn’t reach '+who+'. Try again in a moment.';
 async function checkKey(k,key){ // throws {code} if the key doesn't work. Quick: asks the service to list its models instead of writing a reply
@@ -3392,7 +3401,8 @@ function renderAI(){
   const row=p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">'+(p.soon===true?'coming later':p.soon)+'</em>':''}</b><small>${esc(p.d)}</small></span></button>`;
   if(STANDALONE){const own=!!BYOK[cur];ownOpen=ownOpen||own||!!aiKeyFor; // three choices: Pro (soon), your own AI (opens the list of companies), No AI
     const pp=proPass(),pu=proUsage;
-    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:'Tester access: AI included, no key needed.'+(pu?' '+pu.left+' of '+pu.limit+' AI requests left this month.':'')})
+    if(pp&&!pu&&!proAsked){proAsked=true;proPost('/v1/status',{pass:pp}).then(()=>{if(proUsage)renderAI()}).catch(()=>{})} // show this week's AI scans
+    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:'Tester access: AI included, no key needed.'+(pu&&!proWeek(pu)?' '+proLeft(pu)+'.':'')})+(proWeek(pu)?`<div class="prouse"><div class="pbar${pu.left<=10?' low':''}" role="progressbar" aria-label="AI scans left this week" aria-valuemin="0" aria-valuemax="${pu.limit}" aria-valuenow="${pu.left}"><i style="width:${Math.round(pu.left/Math.max(1,pu.limit)*100)}%"></i></div><small>${esc(proLeft(pu))}</small></div>`:'')
         :row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'Coming to the iPhone and Android apps: AI included for a small monthly fee, no AI key needed.'}))
       +(proBox?`<div class="aikey" id="proBoxEl"><h3>Tester code</h3><p>For people testing SteadyCent Pro before it’s in the app stores.</p><label class="f"><span>Tester code</span><input id="proCodeIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your tester code"></label><div class="reading err" id="proCodeMsg" hidden style="margin:0 0 8px"></div><div class="krow"><button type="button" class="save" id="proCodeSave">Use code</button><button type="button" class="addreg" id="proCodeCancel">Cancel</button></div></div>`
         :`<p class="protest"><button type="button" class="link" id="${pp?'proCodeRm':'proCodeBtn'}">${pp?'Remove tester code':'Have a tester code?'}</button></p>`)
@@ -3439,7 +3449,7 @@ $('#aiRows').addEventListener('click',async e=>{
   if(code.length<8){say('That code looks too short. Check it and try again.');return}
   t.disabled=true;t.textContent='Checking…';
   try{await proPost('/v1/status',{pass:'tc:'+code});setProPass('tc:'+code);await savePrefs({ai:'pro'});proBox=false;ownOpen=false;
-    aiStatus='✓ SteadyCent Pro is on (tester access).'+(proUsage?' '+proUsage.left+' of '+proUsage.limit+' AI requests left this month.':'');renderAI();renderCoachBtn();toast('Using SteadyCent Pro')}
+    aiStatus='✓ SteadyCent Pro is on (tester access).';renderAI();renderCoachBtn();toast('Using SteadyCent Pro')}
   catch(err){say(err&&err.code==='pro_pass'?'That tester code isn’t valid.':err&&err.code==='network'?'Couldn’t reach SteadyCent Pro. Check your internet connection.':'Couldn’t check the code just now. Try again in a moment.');t.disabled=false;t.textContent='Use code'}
 });
 $('#aiKeyCancel').onclick=()=>{aiKeyFor=null;keyMsg('');renderAI()};
@@ -3458,7 +3468,7 @@ $('#aiKeyRemove').onclick=async()=>{const c=aiChoice();if(!BYOK[c])return;setAiK
 $('#aiTest').onclick=async()=>{
   const c=aiChoice(),who=aiNameOf(c);
   aiStatus='';renderAI();$('#aiTest').disabled=true;$('#aiTest').textContent='Checking…';
-  if(c==='pro'){try{await proPost('/v1/status',{pass:proPass()});aiStatus='✓ SteadyCent Pro is ready.'+(proUsage?' '+proUsage.left+' of '+proUsage.limit+' AI requests left this month.':'')}catch(e){aiStatus=aiErrText(e&&e.code,who)}finally{$('#aiTest').disabled=false;$('#aiTest').textContent='Check connection';renderAI()}return}
+  if(c==='pro'){try{await proPost('/v1/status',{pass:proPass()});aiStatus='✓ SteadyCent Pro is ready.'+(proUsage&&!proWeek(proUsage)?' '+proLeft(proUsage)+'.':'')}catch(e){aiStatus=aiErrText(e&&e.code,who)}finally{$('#aiTest').disabled=false;$('#aiTest').textContent='Check connection';renderAI()}return}
   try{if(c==='chatgpt')await aiFetch('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+aiKey(c)}});
     const s=await aiClient();if(!s)throw {code:'none'};
     const out=await s('Reply with the single word: ready',{modelTier:'quick',cache:false});
