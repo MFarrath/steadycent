@@ -776,7 +776,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
       <p class="only-app">AI is off unless you add your own key for Claude (Anthropic), Gemini (Google) or ChatGPT (OpenAI). When it’s on, what’s needed for the task is sent straight from your device to the company you chose: the receipt image or PDF text you’re reading, bank statement lines and payee names to sort, or summaries of your spending for money tips. It goes to your own account with them and is covered by their terms and privacy policy. It never passes through a SteadyCent server. Your key stays on this device and isn’t included in backup files.</p>
       <p class="only-claude">In the claude.ai version, AI features run through your Claude account. What’s needed for the task (the receipt or statement you’re reading, or spending summaries for tips) is sent to Claude, under Anthropic’s terms and privacy policy. The SteadyCent app outside Claude can instead use your own key for Claude (Anthropic), Gemini (Google) or ChatGPT (OpenAI); there, what’s needed is sent straight from your device to the company you chose, under their terms and privacy policy, and your key stays on your device.</p>
       <h2 class="ph only-app">SteadyCent Pro (coming soon)</h2>
-      <p class="only-app">SteadyCent Pro will include AI features without needing your own AI account or key. It isn’t available yet. When it is, the receipt or statement you’re reading will pass through a SteadyCent server to an AI provider to be read, and won’t be stored on that server. Subscriptions will be handled by Apple, so SteadyCent never sees your payment details. This policy will be updated with full details, including which AI provider is used, before Pro is available.</p>
+      <p class="only-app">SteadyCent Pro will include AI features without needing your own AI account or key. It isn’t available yet. When it is, the receipt or statement you’re reading will pass through a SteadyCent server to an AI provider to be read, and won’t be stored on that server. Subscriptions will be handled by Apple or Google through their app stores, so SteadyCent never sees your payment details. This policy will be updated with full details, including which AI provider is used, before Pro is available.</p>
       <h2 class="ph">Backups</h2>
       <p>Backup files are created on your device and saved wherever you choose. If you protect a backup with a password, it’s encrypted on your device (AES-256) before it’s saved. The password is never stored or sent anywhere, so it can’t be recovered if it’s forgotten.</p>
       <h2 class="ph">App lock and Face ID</h2>
@@ -870,7 +870,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <p id="pWhat" style="margin-top:0"></p>
     <p style="margin-bottom:4px"><b>Pro includes:</b></p>
     <ul class="pList"><li>Money tips ✨ based on your own spending</li><li>Every item on a receipt listed and sorted into categories</li><li>PDF bank statements read for you</li><li>Smarter sorting when you import from your bank</li></ul>
-    <p><b>SteadyCent Pro is coming soon.</b> If you already have a Claude, Gemini or ChatGPT key, you can use these features today with your own AI.</p>
+    <p><b>SteadyCent Pro is coming soon to the SteadyCent iPhone and Android apps.</b> Already have a Claude, Gemini or ChatGPT key? You can use these features here today with your own AI.</p>
     <div class="acts"><button type="button" class="del x" style="color:var(--ink)">Not now</button><button type="button" class="save" id="pOwn">Use my own AI</button></div>
   </div>
 </div>
@@ -3251,7 +3251,7 @@ function renderAI(){
   const cur=aiChoice();
   const row=p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">'+(p.soon===true?'coming later':p.soon)+'</em>':''}</b><small>${esc(p.d)}</small></span></button>`;
   if(STANDALONE){const own=!!BYOK[cur];ownOpen=ownOpen||own||!!aiKeyFor; // three choices: Pro (soon), your own AI (opens the list of companies), No AI
-    $('#aiRows').innerHTML=row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'AI included for a small monthly fee. No AI account or key needed.'})
+    $('#aiRows').innerHTML=row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'Coming to the iPhone and Android apps: AI included for a small monthly fee, no AI key needed.'})
       +`<button type="button" class="airow${own?' on':''}" data-ai="own" aria-pressed="${own}" aria-expanded="${ownOpen}"><span class="tick" aria-hidden="true">${own?'✓':''}</span><span class="t"><b>Use your own AI</b><small>${own?'Connected to '+esc(BYOK[cur].n)+'. Your key stays on this device.':'Claude, Gemini or ChatGPT with your own key. You pay them directly.'}</small></span><i class="car${ownOpen?' open':''}" aria-hidden="true">›</i></button>`
       +(ownOpen?'<div class="aisub">'+aiProviders().filter(p=>p.byok).map(row).join('')+'</div>':'')
       +row(aiProviders().find(p=>p.k==='off'));
