@@ -3831,17 +3831,31 @@ function askBackupPassword(bk,fname){
 
 // ---------- app lock (passcode + Face ID / Touch ID) ----------
 // Kept on this device only (never in backups). The passcode is stored as a salted PBKDF2 hash.
-// Face ID uses a passkey (WebAuthn) created on this device; unlocking needs the phone to verify you.
+// In the iPhone and Android apps, Face ID / Touch ID / fingerprint use the phone's own biometrics (native plugin).
+// In a browser, they use a passkey (WebAuthn) created on this device; unlocking needs the phone to verify you.
 const LOCKK='steadycent-lock',LOCK_ITER=150000;
-const BIO_NAME=/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'Face ID / Touch ID':'fingerprint or face';
-document.querySelectorAll('.bioName').forEach(e=>e.textContent=BIO_NAME);
+let BIO_NAME=/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'Face ID / Touch ID':'fingerprint or face';
+const setBioName=n=>{BIO_NAME=n;document.querySelectorAll('.bioName').forEach(e=>e.textContent=n)};
+setBioName(BIO_NAME);
+let nbioP;
+const nbio=()=>{if(!NATIVE)return null;if(nbioP!==undefined)return nbioP;const C=window.Capacitor;
+  nbioP=(C&&C.Plugins&&C.Plugins.BiometricAuthNative)||(C&&C.registerPlugin?C.registerPlugin('BiometricAuthNative'):null);return nbioP};
+async function nbioCheck(){const p=nbio();if(!p)return null;try{return await p.checkBiometry()}catch(e){return null}}
+async function nbioAuth(){const p=nbio();
+  try{await p.internalAuthenticate({reason:'Unlock SteadyCent',cancelTitle:'Use passcode',iosFallbackTitle:'Use passcode',allowDeviceCredential:false});return true}
+  catch(e){const k=e&&e.code;throw {name:k==='userCancel'||k==='userFallback'||k==='systemCancel'||k==='appCancel'?'NotAllowedError':'Error',code:k}}}
+// name it after what the phone actually has (Face ID, Touch ID, fingerprint…)
+if(NATIVE)nbioCheck().then(r=>{if(!r)return;const t=r.biometryType;
+  const n=t===2?'Face ID':t===1?'Touch ID':t===3?'fingerprint':t===4?'face unlock':t===5?'iris':null;if(n){setBioName(n);try{renderLockSum()}catch(e){}}});
 if(STANDALONE)document.documentElement.classList.add('standalone');
 const lockCfg=()=>{try{return JSON.parse(localStorage.getItem(LOCKK)||'null')}catch(e){return null}};
 const setLockCfg=c=>{try{if(c)localStorage.setItem(LOCKK,JSON.stringify(c));else localStorage.removeItem(LOCKK)}catch(e){}};
 const pinHash=async(pin,salt)=>b64e(await pbkdf2(pin,salt,LOCK_ITER,32));
 async function pinOk(pin){const c=lockCfg();if(!c)return true;return (await pinHash(pin,b64d(c.salt)))===c.hash}
-async function bioAvailable(){try{return !!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}}
+async function bioAvailable(){if(nbio()){const r=await nbioCheck();return !!(r&&r.isAvailable)}
+  try{return !!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}}
 async function bioCreate(){
+  if(nbio()){await nbioAuth();return 'native'} // confirm it works before turning it on
   const cred=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'SteadyCent'},
     user:{id:rnd(16),name:'SteadyCent app lock',displayName:'SteadyCent app lock'},
     pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
@@ -3849,6 +3863,7 @@ async function bioCreate(){
   return b64e(cred.rawId);
 }
 async function bioCheck(id){
+  if(nbio())return nbioAuth();
   const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:b64d(id),transports:['internal']}],userVerification:'required',timeout:60000}});
   const ad=new Uint8Array(a.response.authenticatorData);return !!(ad[32]&4); // "user verified" flag
 }
@@ -3864,7 +3879,12 @@ function showLock(){
   const s=$('#lockScr');s.hidden=false;$('#lockPin').value='';$('#lockMsg').textContent='';$('#lockReset').hidden=true;$('#lockForgot').hidden=false;
   $('#lockBio').hidden=!c.cred;
   setTimeout(()=>{if(!c.cred)$('#lockPin').focus()},80);
+  bioPrompt();
 }
+// In the phone apps, ask for Face ID straight away when the lock screen is showing
+let bioBusy=false;
+function bioPrompt(){const c=lockCfg();if(!locked||!c||!c.cred||!nbio()||bioBusy||document.visibilityState!=='visible')return;
+  setTimeout(()=>{if(locked&&!bioBusy&&document.visibilityState==='visible')$('#lockBio').click()},350)}
 function unlockNow(){locked=false;document.documentElement.classList.remove('applocked');$('#lockScr').hidden=true;setFails({n:0,t:0})}
 $('#lockForm').addEventListener('submit',async e=>{
   e.preventDefault();const pin=$('#lockPin').value.trim(),w=waitLeft();
@@ -3874,9 +3894,11 @@ $('#lockForm').addEventListener('submit',async e=>{
   const f=fails();f.n++;f.t=Date.now();setFails(f);$('#lockPin').value='';
   $('#lockMsg').textContent=f.n>=5?'Wrong passcode. Wait '+Math.ceil(waitLeft()/1000)+' seconds before trying again.':'Wrong passcode. Try again.';
 });
-$('#lockBio').onclick=async()=>{const c=lockCfg();if(!c||!c.cred)return;
+$('#lockBio').onclick=async()=>{const c=lockCfg();if(!c||!c.cred||bioBusy)return;bioBusy=true;
   try{if(await bioCheck(c.cred))unlockNow();else $('#lockMsg').textContent='Couldn’t confirm it’s you. Use your passcode.'}
-  catch(e){$('#lockMsg').textContent=e&&e.name==='NotAllowedError'?'Cancelled. Try again, or use your passcode.':BIO_NAME+' isn’t available right now. Use your passcode.'}};
+  catch(e){$('#lockMsg').textContent=e&&e.code==='biometryLockout'?BIO_NAME+' is locked after too many tries. Use your passcode.':e&&e.name==='NotAllowedError'?'Cancelled. Tap '+BIO_NAME+' to try again, or use your passcode.':BIO_NAME+' isn’t available right now. Use your passcode.';
+    if(e&&e.name==='NotAllowedError')$('#lockPin').focus()}
+  finally{bioBusy=false}};
 $('#lockForgot').onclick=()=>{$('#lockReset').hidden=false;$('#lockForgot').hidden=true};
 $('#lockOffGo').onclick=()=>{setLockCfg(null);unlockNow();toast('App lock turned off')};
 $('#lockEraseGo').onclick=async()=>{
@@ -3889,6 +3911,7 @@ document.addEventListener('visibilitychange',()=>{
   const c=lockCfg();if(!c)return;
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();if(!+c.after)showLock()}
   else if(!locked&&hiddenAt&&Date.now()-hiddenAt>=(+c.after||0)*1000)showLock();
+  else if(locked)bioPrompt();
 });
 if(lockCfg())showLock();
 
@@ -3917,7 +3940,7 @@ $('#lkAfter').onchange=()=>{const c=lockCfg();if(!c)return;c.after=+$('#lkAfter'
 $('#lkBio').onclick=async()=>{const c=lockCfg();if(!c)return;
   if(c.cred){c.cred=null;setLockCfg(c);renderLockSum();renderLockSheet();toast(BIO_NAME+' turned off');return}
   try{c.cred=await bioCreate();setLockCfg(c);renderLockSum();renderLockSheet();toast(BIO_NAME+' turned on')}
-  catch(e){lkMsg(e&&e.name==='NotAllowedError'?'Cancelled.':BIO_NAME+' isn’t available here.'+(STANDALONE?'':' It works in the iPhone app version.'))}};
+  catch(e){lkMsg(e&&e.name==='NotAllowedError'?'Cancelled.':e&&e.code==='biometryNotEnrolled'?BIO_NAME+' isn’t set up on this phone yet. Set it up in the phone’s Settings, then try again.':BIO_NAME+' isn’t available here.'+(STANDALONE?'':' It works in the iPhone app version.'))}};
 async function needCur(){const v=$('#lkCur').value.trim();if(!v){lkMsg('Enter your current passcode first.');$('#lkCur').focus();return false}
   if(!(await pinOk(v))){lkMsg('That’s not your current passcode.');$('#lkCur').select();return false}return true}
 $('#lkOffBtn').onclick=async()=>{if(!(await needCur()))return;setLockCfg(null);renderLockSum();renderLockSheet();toast('App lock turned off')};
