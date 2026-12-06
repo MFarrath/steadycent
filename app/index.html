@@ -1338,7 +1338,12 @@ async function runUndo(batch){
   try{await silently(async()=>{for(const [id,prev] of [...batch.map.entries()].reverse()){if(prev)await store.save(prev);else await store.remove(id)}});toast('Undone')}
   catch(e){toast('Couldn’t undo everything. Check the entries and try again.')}
 }
+// Phone-app plugins (Capacitor). Returns null on the web.
+function plug(n){if(!NATIVE)return null;plug.c=plug.c||{};if(n in plug.c)return plug.c[n];const C=window.Capacitor;
+  return plug.c[n]=(C&&C.Plugins&&C.Plugins[n])||(C&&C.registerPlugin?C.registerPlugin(n):null)}
+function tapFeel(){const hp=plug('Haptics');if(hp)try{hp.impact({style:'LIGHT'}).catch(()=>{})}catch(e){}} // a light tap with each confirmation
 function toast(msg,o){
+  tapFeel();
   const t=$('#toast');clearTimeout(toast.h);
   const b=o&&o.undo&&undoBatch&&!undoBatch.offered&&Date.now()-undoBatch.last<8000&&undoBatch.map.size?undoBatch:null;
   if(b){b.offered=true;t.innerHTML='<span></span><button type="button" class="undo">Undo</button>';t.firstChild.textContent=msg;
@@ -1928,6 +1933,10 @@ ${DMY?'Local documents usually print dates as DD/MM/YYYY.':'Local documents usua
 // ---------- reading receipts without AI: text recognition on this phone + simple rules ----------
 // The engine (open-source Tesseract, in ./ocr/ on the public site) is fetched once, about 5 MB, then cached by the browser.
 let ocrP=null,ocrIdle=null;
+// In the iPhone app, SteadyCent's own plugin (SteadyNative) gives Apple's text recognition and document scanner.
+const snat=()=>plug('SteadyNative');
+let snScan=false;
+if(NATIVE&&snat())try{snat().isAvailable().then(r=>{snScan=!!(r&&r.scanner)}).catch(()=>{})}catch(e){}
 function ocrEngine(){
   if(!ocrP) ocrP=(async()=>{
     if(!STANDALONE||typeof DecompressionStream==='undefined'||typeof WebAssembly!=='object')throw{code:'noocr'};
@@ -1998,6 +2007,9 @@ function ocrLineImage(c,a,b){ // one line, long blank stretches squeezed so name
   const ux=u.getContext('2d');ux.imageSmoothingQuality='high';ux.drawImage(o,0,0,u.width,u.height);return u;
 }
 async function ocrPhoto(file){
+  if(snat()){ // Apple's on-device text recognition: faster and more accurate; nothing leaves the phone
+    try{const r=await snat().recognizeText({image:await b64blob(file)});if(r&&typeof r.text==='string'&&r.text.trim())return r.text}catch(e){}
+  }
   const eng=await ocrEngine();clearTimeout(ocrIdle);
   const bmp=await createImageBitmap(file),r=findPaper(bmp)||{x:0,y:0,w:bmp.width,h:bmp.height};
   const s=Math.min(1,Math.sqrt(5e6/(r.w*r.h)));let c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.w*s));c.height=Math.max(1,Math.round(r.h*s));
@@ -2058,7 +2070,7 @@ async function processFile(f){
   if(!aiOn()){ // no AI: read the text on this phone (photos on the public site; PDFs everywhere) and fill what the rules can find
     let text=isPdf?(src.text||''):'',noReader=false;
     if(text.trim().length<20&&STANDALONE&&!isPdf){
-      say(ocrP?'Reading the receipt on this phone…':'Getting the text reader ready (one-time download)…');later(5000,'Reading the receipt on this phone…');later(15000,'Almost there…');
+      say(ocrP||snat()?'Reading the receipt on this phone…':'Getting the text reader ready (one-time download)…');later(5000,'Reading the receipt on this phone…');later(15000,'Almost there…');
       try{text=await ocrPhoto(f)}catch(e){text='';noReader=!!(e&&e.code==='noocr')}
     }
     if(!editing||editing.id!==id){stopFx();return}
@@ -2138,6 +2150,26 @@ async function processFile(f){
   }
 }
 for(const inp of document.querySelectorAll('.fin')) inp.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';closeA();if(f)processFile(f)});
+// In the iPhone app, "Scan receipt" opens Apple's document scanner: it finds the receipt's edges, straightens it and cleans it up.
+{const cam=document.querySelector('.fin[capture]'),tile=cam&&cam.closest('label');
+ if(tile)tile.addEventListener('click',async e=>{
+   if(!snScan)return; // web, Android or a phone without the scanner: the normal camera
+   e.preventDefault();closeA();
+   let res;try{res=await snat().scanDocument()}
+   catch(err){if(!/cancel/i.test(String(err&&(err.code||err.message)||'')))toast('Couldn’t open the scanner. Try Upload instead.');return}
+   const pages=(res&&res.pages)||[];if(!pages.length)return;
+   try{processFile(await scanToFile(pages))}catch(err){toast('Couldn’t use that scan. Please try again.')}
+ })}
+async function scanToFile(pages){ // scanned pages (base64 JPEG) → one image file; a long receipt's pages are stacked
+  const blobs=await Promise.all(pages.map(b=>fetch('data:image/jpeg;base64,'+b).then(r=>r.blob())));
+  if(blobs.length===1)return new File([blobs[0]],'receipt.jpg',{type:'image/jpeg'});
+  const bmps=await Promise.all(blobs.map(b=>createImageBitmap(b)));
+  let W=Math.min(1600,Math.max(...bmps.map(b=>b.width))),hs=bmps.map(b=>b.height*W/b.width),H=hs.reduce((a,b)=>a+b,0);
+  const s=Math.min(1,Math.sqrt(15e6/(W*H)));W=Math.round(W*s);hs=hs.map(v=>Math.round(v*s));H=hs.reduce((a,b)=>a+b,0);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  let y=0;bmps.forEach((b,i)=>{x.drawImage(b,0,y,W,hs[i]);y+=hs[i]});
+  const out=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.88));return new File([out],'receipt.jpg',{type:'image/jpeg'});
+}
 
 // ---------- add menu & money in ----------
 const closeA=()=>{$('#ashade').classList.remove('open');$('#addBtn').setAttribute('aria-expanded','false')};
@@ -3182,6 +3214,10 @@ function applyTheme(t){const r=document.documentElement;if(t==='auto')r.style.re
   b.setAttribute('aria-label','Appearance: '+THEME_NAME[t]+'. Tap for '+THEME_NAME[THEME_NEXT[t]].toLowerCase()+'.');b.title=THEME_NAME[t]}
 $('#themeBtn').addEventListener('click',()=>{const t=THEME_NEXT[getTheme()];try{if(t==='auto')localStorage.removeItem('receipt-budget-theme');else localStorage.setItem('receipt-budget-theme',t)}catch(e){}applyTheme(t);toast(THEME_NAME[t])});
 applyTheme(getTheme());
+// In the phone apps, the status bar (time, battery) uses dark text on the light look and light text on the dark look
+function syncStatusBar(){const sb=plug('StatusBar');if(!sb)return;const t=getTheme(),dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+  try{sb.setStyle({style:dark?'DARK':'LIGHT'}).catch(()=>{})}catch(e){}}
+if(NATIVE){syncStatusBar();$('#themeBtn').addEventListener('click',syncStatusBar);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',syncStatusBar)}
 
 // ---------- subscription checker ----------
 const PERYR={weekly:52,fortnightly:26,monthly:12,quarterly:4,yearly:1};
