@@ -3354,7 +3354,7 @@ async function proPost(path,body){
   catch(e){throw{code:e&&e.name==='AbortError'?'timeout':'network'}}finally{clearTimeout(tm)}
   let d=null;try{d=await r.json()}catch(e){}
   if(d&&d.usage)proUsage=d.usage;
-  if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?(d&&d.error==='daily_limit'?'pro_daily':'pro_limit'):r.status===503?'rate_limited':'error',status:r.status,msg:d&&d.message};
+  if(!r.ok)throw{code:r.status===403?'pro_pass':r.status===429?(d&&d.error==='daily_limit'?'pro_daily':'pro_limit'):r.status===503?'rate_limited':'error',status:r.status,msg:d&&d.message,reason:d&&d.reason};
   return d;
 }
 function proClient(){
@@ -3752,7 +3752,7 @@ async function proRefresh(manual){
   catch(e){if(manual)throw e;return null}
   subs.sort((a,b)=>(Date.parse(b.purchaseDate)||0)-(Date.parse(a.purchaseDate)||0));
   const cur=proPass();
-  if(subs.length){const pass='apple:'+subs[0].transactionId;if(pass!==cur){try{await proActivate(pass)}catch(e){if(manual)throw e;return null}}return true}
+  if(subs.length){const pass='apple:'+subs[0].transactionId;if(pass!==cur){try{await proActivate(pass)}catch(e){if(manual)throw Object.assign({},e,{found:true});return null}}return true}
   if(cur.startsWith('apple:')){setProPass('');proUsage=null;if(prefsDoc().ai==='pro'){try{await savePrefs({ai:'off'})}catch(e){}}aiStatus='';renderAI();renderCoachBtn()}
   return false;
 }
@@ -3762,13 +3762,13 @@ $('#pPlans').addEventListener('click',e=>{const b=e.target.closest('[data-plan]'
 $('#pSub').onclick=async()=>{if(proBusy)return;proBusy=true;const b=$('#pSub');b.disabled=true;b.textContent='Opening the App Store…';pSay('');
   try{const t=await np().purchaseProduct({productIdentifier:proPlan,productType:'subs',quantity:1});
     const tid=t&&(t.transactionId||t.originalTransactionId);if(!tid)throw{code:'no_tx'};
-    try{await proActivate('apple:'+tid)}catch(err){pSay('Thanks! Your subscription went through, but Pro couldn’t be switched on just yet. Tap Restore purchases in a minute.');return}
+    try{await proActivate('apple:'+tid)}catch(err){pSay('Thanks! Your subscription went through, but Pro couldn’t be switched on just yet. Tap Restore purchases in a minute. (Code: '+(err&&(err.reason||err.code)||'unknown')+')');return}
     $('#pshade').classList.remove('open');toast('Welcome to SteadyCent Pro ✨')}
   catch(err){const m=String(err&&(err.code||err.message)||'');if(!/cancel/i.test(m))pSay('That didn’t go through. Please try again in a moment.')}
   finally{proBusy=false;b.disabled=false;b.textContent='Subscribe'}};
 $('#pRestore').onclick=async()=>{const b=$('#pRestore');if(b.disabled)return;b.disabled=true;b.textContent='Checking…';pSay('');
   try{if(await proRefresh(true)){$('#pshade').classList.remove('open');toast('SteadyCent Pro restored')}else pSay('No active SteadyCent Pro subscription was found on this Apple ID.')}
-  catch(e){pSay('Couldn’t check with the App Store. Please try again in a moment.')}
+  catch(e){pSay(e&&e.found?'We found your subscription, but Pro couldn’t be switched on just yet. Please try again in a minute. (Code: '+(e.reason||e.code||'unknown')+')':'Couldn’t check with the App Store. Please try again in a moment.')}
   finally{b.disabled=false;b.textContent='Restore purchases'}};
 $('#pPriv').onclick=()=>{$('#pshade').classList.remove('open');openPriv()};
 $('#pshade').addEventListener('click',e=>{if(e.target.id==='pshade'||e.target.closest('.x'))$('#pshade').classList.remove('open')});
