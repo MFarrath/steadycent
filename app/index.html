@@ -118,7 +118,10 @@ button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible,
 .amt.in{color:var(--good)}
 .shade{position:fixed;inset:0;background:var(--shade);z-index:12;display:none;align-items:flex-end;justify-content:center}
 .shade.open{display:flex}
-.sheet{background:var(--land);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:rise .25s ease}
+/* keep sheets above the on-screen keyboard: the shade follows the visible part of the screen */
+.shade{inset:auto 0;top:var(--vvt,0px);height:var(--vvh,100%)}
+html.kb .sheet{padding-bottom:14px}
+.sheet{background:var(--land);width:100%;max-width:560px;max-height:92vh;max-height:calc(var(--vvh,100vh) * .92);overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:rise .25s ease}
 @keyframes rise{from{transform:translateY(40px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}.tb .bar{transition:none}}
 .sheet header{margin-bottom:12px}
@@ -1755,6 +1758,14 @@ function fillForm(r){
   renderItems();renderMatch(false);
   const ph=$('#photo'); if(r.photo){ph.src=r.photo;ph.hidden=false}else{ph.hidden=true;ph.removeAttribute('src')}
 }
+// On-screen keyboard: size the sheets to the part of the screen the keyboard leaves free, so a sheet sits just
+// above the keyboard, and bring the field being typed in into the middle of what's visible.
+(function(){const vv=window.visualViewport;if(!vv)return;const de=document.documentElement;
+  function fit(){de.style.setProperty('--vvh',vv.height+'px');de.style.setProperty('--vvt',vv.offsetTop+'px');de.classList.toggle('kb',window.innerHeight-vv.height>120)}
+  vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit();
+  document.addEventListener('focusin',e=>{const t=e.target;if(!t.matches||!t.matches('input:not([type=checkbox]):not([type=radio]),textarea')||!t.closest('.sheet'))return;
+    setTimeout(()=>{fit();t.scrollIntoView({block:'center',behavior:'smooth'})},350)});
+})();
 function openSheet(r,isNew,kindLabel){
   editing=Object.assign({category:'other'},r); delArmed=false;
   editing.items=(Array.isArray(r.items)?r.items:[]).filter(i=>i&&i.name).map(i=>({name:i.name,price:i.price,category:i.category?catOf(i.category).k:null}));
