@@ -364,7 +364,12 @@ body.fresh .themeFixed{right:max(14px,calc((100vw - 560px)/2 + 14px))}
 .tipopt{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;background:light-dark(#FEF3C7,#3B2A10);color:var(--ink);border:2px solid transparent;font-size:1rem;text-align:left}
 .tipopt .te{font-size:1.4rem;min-width:2.6em}.tipopt .tn{flex:1;font-weight:700}.tipopt b{font-weight:800}
 .tipopt:active{transform:scale(.98)}.tipopt.busy{opacity:.6;pointer-events:none}
-.tipload{margin:4px 0;color:var(--soft)}.tipfine{margin:0;color:var(--soft);font-size:0.8235rem}
+.tipload{margin:4px 0;color:var(--soft)}
+.pinc{margin:4px 0 10px}.plans{display:grid;gap:8px;margin:0 0 12px}
+.plan{width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;background:var(--land);border:2px solid var(--line);color:var(--ink);text-align:left}
+.plan.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--land))}
+.plan .pn{flex:1;display:grid}.plan .pn small{color:var(--brand);font-weight:700}.plan .pp{display:grid;text-align:right}.plan .pp small{color:var(--soft)}
+.pbuy{width:100%;min-height:50px;margin:0 0 10px}.pfine{margin:0 0 8px;color:var(--soft);font-size:0.8235rem}.pfine a{color:inherit}.tipfine{margin:0;color:var(--soft);font-size:0.8235rem}
 .wcur{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 0;color:var(--soft);font-size:0.8235rem}
 .curbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--sea);font-weight:700;font-size:0.9412rem;text-align:left;color:var(--ink)}
 .curbtn svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--soft);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -897,7 +902,16 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <p id="pWhat" style="margin-top:0"></p>
     <p style="margin-bottom:4px"><b>Pro includes:</b></p>
     <ul class="pList"><li>Money tips ✨ based on your own spending</li><li>Every item on a receipt listed and sorted into categories</li><li>PDF bank statements read for you</li><li>Smarter sorting when you import from your bank</li></ul>
-    <p><b>SteadyCent Pro is coming soon to the SteadyCent iPhone and Android apps.</b> Already have a Claude, Gemini or ChatGPT key? You can use these features here today with your own AI.</p>
+    <p id="pSoon"><b>SteadyCent Pro is coming soon to the SteadyCent iPhone and Android apps.</b> Already have a Claude, Gemini or ChatGPT key? You can use these features here today with your own AI.</p>
+    <div id="pBuy" hidden>
+      <p class="pinc"><b>Includes 75 AI scans a week</b> – that’s more than 10 a day. Your scans top up every Monday.</p>
+      <div class="plans" id="pPlans"></div>
+      <div class="reading" id="pMsg" hidden></div>
+      <button type="button" class="save pbuy" id="pSub" disabled>Subscribe</button>
+      <p class="pfine">Receipt scans, bank statements and money tips each use one AI scan, up to 25 a day. Scanning without AI is always free and unlimited. SteadyCent never sees or keeps what you scan.</p>
+      <p class="pfine">Payment is charged to your Apple ID when you confirm. The subscription renews automatically at the same price unless you cancel it at least 24 hours before the end of the current period, and your account is charged for the renewal within the 24 hours before the period ends. Manage or cancel it any time in your App Store account settings.</p>
+      <p class="pfine"><button type="button" class="link" id="pRestore">Restore purchases</button> · <button type="button" class="link" id="pPriv">Privacy policy</button> · <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">Terms of use</a></p>
+    </div>
     <div class="acts"><button type="button" class="del x" style="color:var(--ink)">Not now</button><button type="button" class="save" id="pOwn">Use my own AI</button></div>
   </div>
 </div>
@@ -2146,7 +2160,7 @@ async function processFile(f){
       :err&&err.code==='rate_limited'?'Too many scans just now. Wait a minute, or fill in the details below.'
       :err&&err.code==='pro_limit'?proOutWeek()+' Fill in the details below.'
       :err&&err.code==='pro_daily'?proOutDay()+' For now, fill in the details below.'
-      :err&&err.code==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more (☰ → Settings → AI assistant). Fill in the details below.'
+      :err&&err.code==='pro_pass'?(proPass().startsWith('apple:')?'Your SteadyCent Pro subscription isn’t active any more (☰ → Settings → AI assistant). Fill in the details below.':'Your SteadyCent Pro tester code isn’t valid any more (☰ → Settings → AI assistant). Fill in the details below.')
       :err&&(err.code==='bad_key'||err.code==='no_credit')?'Your AI key isn’t working ('+(err.code==='bad_key'?'not accepted':'no credit left')+'). Check it in ☰ → Settings → AI assistant, or fill in the details below.'
       :err&&(err.code==='none'||err.code==='not_granted'||err.code==='noimg')?'Automatic reading isn’t available here. Fill in the details below.'
       :'Couldn’t read that file. Try a flatter, brighter photo, or fill in the details below.';
@@ -3438,7 +3452,7 @@ const aiErrText=(c,who)=>c==='bad_key'?who+' didn’t accept that key. Check it 
   :c==='rate_limited'?who+' is busy right now. Try again in a minute.'
   :c==='model'?who+' couldn’t find the model SteadyCent uses. Please let the developer know.'
   :c==='timeout'?who+' took too long to answer. Try again.'
-  :c==='pro_pass'?'Your SteadyCent Pro tester code isn’t valid any more.'
+  :c==='pro_pass'?(proPass().startsWith('apple:')?'Your SteadyCent Pro subscription isn’t active any more. You can renew it in ☰ → Settings → AI assistant.':'Your SteadyCent Pro tester code isn’t valid any more.')
   :c==='pro_limit'?proOutWeek()
   :c==='pro_daily'?proOutDay()
   :c==='network'?'Couldn’t reach '+who+'. Check your internet connection and that the key is correct.'
@@ -3456,9 +3470,12 @@ function renderAI(){
   if(STANDALONE){const own=!!BYOK[cur];ownOpen=ownOpen||own||!!aiKeyFor; // three choices: Pro (soon), your own AI (opens the list of companies), No AI
     const pp=proPass(),pu=proUsage;
     if(pp&&!pu&&!proAsked){proAsked=true;proPost('/v1/status',{pass:pp}).then(()=>{if(proUsage)renderAI()}).catch(()=>{})} // show this week's AI scans
-    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:'Tester access: AI included, no key needed.'+(pu&&!proWeek(pu)?' '+proLeft(pu)+'.':'')})+(proWeek(pu)?`<div class="prouse"><div class="pbar${pu.left<=10?' low':''}" role="progressbar" aria-label="AI scans left this week" aria-valuemin="0" aria-valuemax="${pu.limit}" aria-valuenow="${pu.left}"><i style="width:${Math.round(pu.left/Math.max(1,pu.limit)*100)}%"></i></div><small>${esc(proLeft(pu))}</small></div>`:'')
+    const sub=pp.startsWith('apple:');
+    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:(sub?'Subscribed: ':'Tester access: ')+'AI included, no key needed.'+(pu&&!proWeek(pu)?' '+proLeft(pu)+'.':'')})+(proWeek(pu)?`<div class="prouse"><div class="pbar${pu.left<=10?' low':''}" role="progressbar" aria-label="AI scans left this week" aria-valuemin="0" aria-valuemax="${pu.limit}" aria-valuenow="${pu.left}"><i style="width:${Math.round(pu.left/Math.max(1,pu.limit)*100)}%"></i></div><small>${esc(proLeft(pu))}</small></div>`:'')
+        :np()?row({k:'prosub',n:'SteadyCent Pro',d:'75 AI scans a week, no AI key needed. Tap to see plans.'})
         :row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'Coming to the iPhone and Android apps: AI included for a small monthly fee, no AI key needed.'}))
       +(proBox?`<div class="aikey" id="proBoxEl"><h3>Tester code</h3><p>For people testing SteadyCent Pro before it’s in the app stores.</p><label class="f"><span>Tester code</span><input id="proCodeIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your tester code"></label><div class="reading err" id="proCodeMsg" hidden style="margin:0 0 8px"></div><div class="krow"><button type="button" class="save" id="proCodeSave">Use code</button><button type="button" class="addreg" id="proCodeCancel">Cancel</button></div></div>`
+        :sub?`<p class="protest"><a class="link" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">Manage subscription</a></p>`
         :`<p class="protest"><button type="button" class="link" id="${pp?'proCodeRm':'proCodeBtn'}">${pp?'Remove tester code':'Have a tester code?'}</button></p>`)
       +`<button type="button" class="airow${own?' on':''}" data-ai="own" aria-pressed="${own}" aria-expanded="${ownOpen}"><span class="tick" aria-hidden="true">${own?'✓':''}</span><span class="t"><b>Use your own AI</b><small>${own?'Connected to '+esc(BYOK[cur].n)+'. Your key stays on this device.':'Claude, Gemini or ChatGPT with your own key. You pay them directly.'}</small></span><i class="car${ownOpen?' open':''}" aria-hidden="true">›</i></button>`
       +(ownOpen?'<div class="aisub">'+aiProviders().filter(p=>p.byok).map(row).join('')+'</div>':'')
@@ -3488,6 +3505,7 @@ $('#aiKeyPaste').onclick=async()=>{try{const t=await navigator.clipboard.readTex
   catch(e){keyMsg('Couldn’t read the clipboard. Tap and hold in the box above, then choose Paste.')}};
 $('#aiToggle').onclick=()=>{const open=$('#aiPanel').hidden;$('#aiPanel').hidden=!open;$('#aiToggle').setAttribute('aria-expanded',String(open))};
 $('#aiRows').addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b||b.disabled)return;const k=b.dataset.ai;
+  if(k==='prosub'){proGate('pro');return}
   if(k==='own'){ownOpen=!ownOpen||!!BYOK[aiChoice()];aiKeyFor=null;renderAI();return}
   if(BYOK[k]&&STANDALONE&&!aiKey(k)){openKeyBox(k);return}
   if(k==='off')ownOpen=false;
@@ -3701,7 +3719,51 @@ const closeCoach=()=>$('#coachShade').classList.remove('open');
 $('#coachBtn').onclick=()=>proLocked()?proGate('tips'):openCoach();
 const PRO_WHY={tips:'Money tips use AI to look at your own spending and suggest where you could save.',pdf:'Reading PDF bank statements uses AI.'};
 $('#wProBtn').onclick=()=>proGate('tips');
-function proGate(k){$('#pWhat').textContent=PRO_WHY[k]||'This feature uses AI.';$('#pshade').classList.add('open')}
+function proGate(k){$('#pH').textContent=k==='pro'?'SteadyCent Pro':'Part of SteadyCent Pro';$('#pWhat').textContent=k==='pro'?'AI that does the typing for you, with no AI account or key needed.':PRO_WHY[k]||'This feature uses AI.';
+  const buy=!!np();$('#pSoon').hidden=buy;$('#pBuy').hidden=!buy;$('#pshade').classList.add('open');if(buy){pSay('');loadPlans()}}
+// ---------- SteadyCent Pro subscription (App Store, phone apps only) ----------
+// The pass sent to the Pro server is "apple:<transaction ID>"; the server asks Apple whether it's active.
+const PRO_PLANS=[{id:'net.steadycent.app.pro.monthly',n:'Monthly',per:'a month'},{id:'net.steadycent.app.pro.yearly',n:'Yearly',per:'a year',note:'About 2 months free'}];
+let proPlan='net.steadycent.app.pro.yearly',proBusy=false;
+const pSay=(t,ok)=>{const m=$('#pMsg');m.hidden=!t;m.className='reading'+(ok?' ok':t?' err':'');m.textContent=t||''};
+async function loadPlans(){
+  const box=$('#pPlans');box.innerHTML='<p class="tipload">Loading prices…</p>';$('#pSub').disabled=true;
+  let found=[];
+  try{const r=await np().getProducts({productIdentifiers:PRO_PLANS.map(p=>p.id),productType:'subs'});const by={};for(const x of (r&&r.products)||[])by[x.identifier]=x;
+    found=PRO_PLANS.filter(p=>by[p.id]).map(p=>Object.assign({},p,{price:by[p.id].priceString||''}))}catch(e){}
+  if(!found.length){box.innerHTML='<p class="tipload">Subscriptions aren’t available just yet. Please try again later.</p>';return}
+  if(!found.some(p=>p.id===proPlan))proPlan=found[0].id;
+  box.innerHTML=found.map(p=>`<button type="button" class="plan${p.id===proPlan?' on':''}" data-plan="${esc(p.id)}" aria-pressed="${p.id===proPlan}"><span class="pn"><b>${esc(p.n)}</b>${p.note?`<small>${esc(p.note)}</small>`:''}</span><span class="pp"><b>${esc(p.price)}</b><small>${esc(p.per)}</small></span></button>`).join('');
+  $('#pSub').disabled=false;
+}
+async function proActivate(pass){await proPost('/v1/status',{pass});setProPass(pass);proAsked=true;try{await savePrefs({ai:'pro'})}catch(e){}aiStatus='';renderAI();renderCoachBtn()}
+// Finds the current App Store subscription on this Apple ID (on start, and for Restore purchases).
+async function proRefresh(manual){
+  const p=np();if(!p)return false;let subs=[];
+  try{if(manual)await p.restorePurchases();const r=await p.getPurchases({productType:'subs'});
+    subs=((r&&r.purchases)||[]).filter(t=>PRO_PLANS.some(x=>x.id===t.productIdentifier)&&!t.revocationDate&&!t.verificationError&&(t.isActive||(t.expirationDate&&Date.parse(t.expirationDate)>Date.now())))}
+  catch(e){if(manual)throw e;return null}
+  subs.sort((a,b)=>(Date.parse(b.purchaseDate)||0)-(Date.parse(a.purchaseDate)||0));
+  const cur=proPass();
+  if(subs.length){const pass='apple:'+subs[0].transactionId;if(pass!==cur){try{await proActivate(pass)}catch(e){if(manual)throw e;return null}}return true}
+  if(cur.startsWith('apple:')){setProPass('');proUsage=null;if(prefsDoc().ai==='pro'){try{await savePrefs({ai:'off'})}catch(e){}}aiStatus='';renderAI();renderCoachBtn()}
+  return false;
+}
+setTimeout(()=>{if(np())proRefresh(false)},3000);
+$('#pPlans').addEventListener('click',e=>{const b=e.target.closest('[data-plan]');if(!b)return;proPlan=b.dataset.plan;
+  $('#pPlans').querySelectorAll('.plan').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)})});
+$('#pSub').onclick=async()=>{if(proBusy)return;proBusy=true;const b=$('#pSub');b.disabled=true;b.textContent='Opening the App Store…';pSay('');
+  try{const t=await np().purchaseProduct({productIdentifier:proPlan,productType:'subs',quantity:1});
+    const tid=t&&(t.transactionId||t.originalTransactionId);if(!tid)throw{code:'no_tx'};
+    try{await proActivate('apple:'+tid)}catch(err){pSay('Thanks! Your subscription went through, but Pro couldn’t be switched on just yet. Tap Restore purchases in a minute.');return}
+    $('#pshade').classList.remove('open');toast('Welcome to SteadyCent Pro ✨')}
+  catch(err){const m=String(err&&(err.code||err.message)||'');if(!/cancel/i.test(m))pSay('That didn’t go through. Please try again in a moment.')}
+  finally{proBusy=false;b.disabled=false;b.textContent='Subscribe'}};
+$('#pRestore').onclick=async()=>{const b=$('#pRestore');if(b.disabled)return;b.disabled=true;b.textContent='Checking…';pSay('');
+  try{if(await proRefresh(true)){$('#pshade').classList.remove('open');toast('SteadyCent Pro restored')}else pSay('No active SteadyCent Pro subscription was found on this Apple ID.')}
+  catch(e){pSay('Couldn’t check with the App Store. Please try again in a moment.')}
+  finally{b.disabled=false;b.textContent='Restore purchases'}};
+$('#pPriv').onclick=()=>{$('#pshade').classList.remove('open');openPriv()};
 $('#pshade').addEventListener('click',e=>{if(e.target.id==='pshade'||e.target.closest('.x'))$('#pshade').classList.remove('open')});
 $('#pOwn').onclick=()=>{$('#pshade').classList.remove('open');document.querySelectorAll('.shade.open').forEach(s=>s.classList.remove('open'));openSettings();ownOpen=true;$('#aiPanel').hidden=false;$('#aiToggle').setAttribute('aria-expanded','true');renderAI();setTimeout(()=>$('#aiFold').scrollIntoView({block:'start',behavior:'smooth'}),120)};
 $('#coachShade').addEventListener('click',e=>{if(e.target.id==='coachShade'||e.target.closest('.x'))closeCoach()});
@@ -4093,9 +4155,7 @@ $('#privBtn').onclick=openPriv;$('#privClose').onclick=closePriv;
 // Tips are one-off in-app purchases (consumables) through Apple / Google, only in the phone apps.
 // The web app has no tip button (store-only payments).
 const TIPS=[{id:'net.steadycent.app.tip.coffee',n:'A coffee',e:'☕'},{id:'net.steadycent.app.tip.bigcoffee',n:'A big coffee',e:'☕☕'},{id:'net.steadycent.app.tip.coffeecake',n:'Coffee and cake',e:'☕🍰'}];
-let npP;
-const np=()=>{if(!NATIVE)return null;if(npP!==undefined)return npP;const C=window.Capacitor;
-  npP=(C&&C.Plugins&&C.Plugins.NativePurchases)||(C&&C.registerPlugin?C.registerPlugin('NativePurchases'):null);return npP};
+function np(){return plug('NativePurchases')} // App Store / Google Play purchases (phone apps only)
 {const card=$('#supBtn').closest('section');if(card&&!np())card.hidden=true}
 let tipBusy=false;
 const tipSay=(t,ok)=>{const m=$('#tipMsg');m.hidden=!t;m.className='reading'+(ok?' ok':t?' err':'');m.textContent=t||''};
