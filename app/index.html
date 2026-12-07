@@ -559,7 +559,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <p class="wcur"><span>Currency</span> <button type="button" class="curbtn" id="wCurSel" aria-haspopup="dialog"><span class="cb"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></p>
     <div class="wai" id="wPro" hidden>
       <p class="wsub">Want AI to read receipts and bank statements for you?</p>
-      <button type="button" class="wopt" id="wProBuy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span><b>Get SteadyCent Pro <em class="pbadge">PRO</em></b><small>75 AI scans a week, no AI key needed</small></span><i aria-hidden="true">›</i></button>
+      <button type="button" class="wopt" id="wProBuy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span><b>Get SteadyCent Pro <em class="pbadge">PRO</em></b><small>75 AI requests a week, no AI key needed</small></span><i aria-hidden="true">›</i></button>
       <button type="button" class="wopt" id="wOwnKey"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/></svg><span><b>Use my own AI key</b><small>Already have Claude, Gemini or ChatGPT? Add your key</small></span><i aria-hidden="true">›</i></button>
     </div>
     <p class="wfoot">Just looking around? <button type="button" class="link" id="sampleBtn">Try it with sample data</button></p>
@@ -815,7 +815,7 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
       <p class="only-app">SteadyCent Pro includes AI features without needing your own AI account or key. It’s being tested now and is coming to the iPhone and Android apps as a subscription.</p>
       <p class="only-app"><b>SteadyCent never sees or keeps your information.</b> When you use a Pro feature, the receipt, bill or statement you’re reading (or a summary of your spending, for money tips) is passed through SteadyCent’s server to Anthropic’s Claude AI only so it can be read, and the answer comes back to your device. The server doesn’t look at it, store it or log it. Anthropic receives it from SteadyCent’s server, not from your device.</p>
       <p class="only-app">Anthropic handles it under its commercial terms: it isn’t used to train AI, and Anthropic deletes it automatically within 30 days. Anthropic may keep it longer only where needed to enforce its usage policy or to comply with the law.</p>
-      <p class="only-app">To keep each Pro pass within its weekly AI scans, the server keeps one anonymous counter: how many scans have been used this week and today. It’s filed under a scrambled code that can’t be traced back to you, and it deletes itself after three weeks. Your Pro pass is stored only on your device and isn’t included in backup files.</p>
+      <p class="only-app">To keep each Pro pass within its weekly AI requests, the server keeps one anonymous counter: how many requests have been used this week and today. It’s filed under a scrambled code that can’t be traced back to you, and it deletes itself after three weeks. Your Pro pass is stored only on your device and isn’t included in backup files.</p>
       <p class="only-app">Subscriptions will be handled by Apple or Google through their app stores, so SteadyCent never sees your payment details.</p>
       <h2 class="ph">Backups</h2>
       <p>Backup files are created on your device and saved wherever you choose. If you protect a backup with a password, it’s encrypted on your device (AES-256) before it’s saved. The password is never stored or sent anywhere, so it can’t be recovered if it’s forgotten.</p>
@@ -912,11 +912,11 @@ table.yrt{width:100%;border-collapse:collapse;font-size:0.8824rem}
     <ul class="pList"><li>Money tips ✨ based on your own spending</li><li>Every item on a receipt listed and sorted into categories</li><li>Bank statements imported for you (CSV or PDF), with every payment sorted into a category</li></ul>
     <p id="pSoon"><b>SteadyCent Pro is coming soon to the SteadyCent iPhone and Android apps.</b> Already have a Claude, Gemini or ChatGPT key? You can use these features here today with your own AI.</p>
     <div id="pBuy" hidden>
-      <p class="pinc"><b>Includes 75 AI scans a week</b> – that’s more than 10 a day. Your scans top up every Monday.</p>
+      <p class="pinc"><b>Includes 75 AI requests a week</b> – that’s more than 10 a day. They top up every Monday.</p>
       <div class="plans" id="pPlans"></div>
       <div class="reading" id="pMsg" hidden></div>
       <button type="button" class="save pbuy" id="pSub" disabled>Subscribe</button>
-      <p class="pfine">Receipt scans, bank statements and money tips each use one AI scan, up to 25 a day. Scanning without AI is always free and unlimited. SteadyCent never sees or keeps what you scan.</p>
+      <p class="pfine">Each receipt scan, money tip or question is one AI request, and a bank statement uses one for every few pages, up to 25 a day. Scanning without AI is always free and unlimited. SteadyCent never sees or keeps what you scan.</p>
       <p class="pfine">Payment is charged to your Apple ID when you confirm. The subscription renews automatically at the same price unless you cancel it at least 24 hours before the end of the current period, and your account is charged for the renewal within the 24 hours before the period ends. Manage or cancel it any time in your App Store account settings.</p>
       <p class="pfine"><button type="button" class="link" id="pRestore">Restore purchases</button> · <button type="button" class="link" id="pPriv">Privacy policy</button> · <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">Terms of use</a></p>
     </div>
@@ -3352,13 +3352,13 @@ const PRO_URL='https://pro.steadycent.net', PKEY='steadycent-pro';
 const proPass=()=>{try{return localStorage.getItem(PKEY)||''}catch(e){return ''}};
 const setProPass=v=>{try{v?localStorage.setItem(PKEY,v):localStorage.removeItem(PKEY)}catch(e){}};
 let proUsage=null,proBox=false,proAsked=false;
-// How the AI allowance is explained: "AI scans", 75 a week (tops up Monday), up to 25 a day
+// How the AI allowance is explained: "AI requests", 75 a week (tops up Monday), up to 25 a day
 const proDay=(s,full)=>{try{return new Date(s+'T12:00:00Z').toLocaleDateString('en-NZ',full?{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}:{weekday:'long',timeZone:'UTC'})}catch(e){return 'Monday'}};
 const proWeek=u=>u&&u.period==='week';
-const proLeft=u=>!u?'':proWeek(u)?'AI scans this week: '+u.left+' of '+u.limit+' left · tops up '+proDay(u.resetsOn):u.left+' of '+u.limit+' AI scans left';
-const proLow=()=>{const u=proUsage;return proWeek(u)&&u.left>0&&u.left<=10?' '+u.left+' AI scan'+(u.left===1?'':'s')+' left this week. They top up on '+proDay(u.resetsOn)+'.':''};
-const proOutWeek=()=>{const u=proUsage;return 'You’ve used this week’s '+(u&&u.limit||75)+' AI scans. They top up on '+(proWeek(u)?proDay(u.resetsOn,true):'Monday')+'. You can still add receipts without AI.'};
-const proOutDay=()=>'You’ve used today’s '+(proUsage&&proUsage.today&&proUsage.today.limit||25)+' AI scans. You can scan more tomorrow.';
+const proLeft=u=>!u?'':proWeek(u)?'AI requests this week: '+u.left+' of '+u.limit+' left · tops up '+proDay(u.resetsOn):u.left+' of '+u.limit+' AI requests left';
+const proLow=()=>{const u=proUsage;return proWeek(u)&&u.left>0&&u.left<=10?' '+u.left+' AI request'+(u.left===1?'':'s')+' left this week. They top up on '+proDay(u.resetsOn)+'.':''};
+const proOutWeek=()=>{const u=proUsage;return 'You’ve used this week’s '+(u&&u.limit||75)+' AI requests. They top up on '+(proWeek(u)?proDay(u.resetsOn,true):'Monday')+'. You can still add receipts without AI.'};
+const proOutDay=()=>'You’ve used today’s '+(proUsage&&proUsage.today&&proUsage.today.limit||25)+' AI requests. You can use more tomorrow.';
 async function proPost(path,body){
   const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),150000);
   let r;try{r=await fetch(PRO_URL+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:ctl.signal})}
@@ -3486,10 +3486,10 @@ function renderAI(){
   const row=p=>`<button type="button" class="airow${p.k===cur?' on':''}" data-ai="${p.k}" ${p.soon?'disabled aria-disabled="true"':''} aria-pressed="${p.k===cur}"><span class="tick" aria-hidden="true">${p.k===cur?'✓':''}</span><span class="t"><b>${esc(p.n)}${p.soon?' <em class="soon">'+(p.soon===true?'coming later':p.soon)+'</em>':''}</b><small>${esc(p.d)}</small></span></button>`;
   if(STANDALONE){const own=!!BYOK[cur];ownOpen=ownOpen||own||!!aiKeyFor; // three choices: Pro (soon), your own AI (opens the list of companies), No AI
     const pp=proPass(),pu=proUsage;
-    if(pp&&!pu&&!proAsked){proAsked=true;proPost('/v1/status',{pass:pp}).then(()=>{if(proUsage)renderAI()}).catch(()=>{})} // show this week's AI scans
+    if(pp&&!pu&&!proAsked){proAsked=true;proPost('/v1/status',{pass:pp}).then(()=>{if(proUsage)renderAI()}).catch(()=>{})} // show this week's AI requests
     const sub=pp.startsWith('apple:');
-    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:(sub?'Subscribed: ':'Tester access: ')+'AI included, no key needed.'+(pu&&!proWeek(pu)?' '+proLeft(pu)+'.':'')})+(proWeek(pu)?`<div class="prouse"><div class="pbar${pu.left<=10?' low':''}" role="progressbar" aria-label="AI scans left this week" aria-valuemin="0" aria-valuemax="${pu.limit}" aria-valuenow="${pu.left}"><i style="width:${Math.round(pu.left/Math.max(1,pu.limit)*100)}%"></i></div><small>${esc(proLeft(pu))}</small></div>`:'')
-        :np()?row({k:'prosub',n:'SteadyCent Pro',d:'75 AI scans a week, no AI key needed. Tap to see plans.'})
+    $('#aiRows').innerHTML=(pp?row({k:'pro',n:'SteadyCent Pro',d:(sub?'Subscribed: ':'Tester access: ')+'AI included, no key needed.'+(pu&&!proWeek(pu)?' '+proLeft(pu)+'.':'')})+(proWeek(pu)?`<div class="prouse"><div class="pbar${pu.left<=10?' low':''}" role="progressbar" aria-label="AI requests left this week" aria-valuemin="0" aria-valuemax="${pu.limit}" aria-valuenow="${pu.left}"><i style="width:${Math.round(pu.left/Math.max(1,pu.limit)*100)}%"></i></div><small>${esc(proLeft(pu))}</small></div>`:'')
+        :np()?row({k:'prosub',n:'SteadyCent Pro',d:'75 AI requests a week, no AI key needed. Tap to see plans.'})
         :row({k:'pro',n:'SteadyCent Pro',soon:'coming soon',d:'Coming to the iPhone and Android apps: AI included for a small monthly fee, no AI key needed.'}))
       +(proBox?`<div class="aikey" id="proBoxEl"><h3>Tester code</h3><p>For people testing SteadyCent Pro before it’s in the app stores.</p><label class="f"><span>Tester code</span><input id="proCodeIn" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your tester code"></label><div class="reading err" id="proCodeMsg" hidden style="margin:0 0 8px"></div><div class="krow"><button type="button" class="save" id="proCodeSave">Use code</button><button type="button" class="addreg" id="proCodeCancel">Cancel</button></div></div>`
         :sub?`<p class="protest"><a class="link" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">Manage subscription</a></p>`
