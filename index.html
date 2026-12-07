@@ -87,5 +87,11 @@
   <span>© 2026 SteadyCent · Made in New Zealand</span>
   <nav aria-label="Footer"><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="mailto:help@steadycent.net">help@steadycent.net</a></nav>
 </div></footer>
+<script>
+// Turns the App Store badge on by itself once SteadyCent is live on the App Store (asks Apple's public lookup).
+(function(){var a=document.querySelector('.stores a.store');if(!a)return;var cb='scStore'+Date.now(),sc=document.createElement('script');
+ window[cb]=function(d){try{if(d&&d.resultCount>0){a.href='https://apps.apple.com/app/id6843461271';var t=a.querySelector('span');if(t)t.remove();a.parentNode.setAttribute('aria-label','Get the phone apps')}}finally{try{delete window[cb]}catch(e){}sc.remove()}};
+ sc.src='https://itunes.apple.com/lookup?id=6843461271&country=nz&callback='+cb;sc.onerror=function(){sc.remove()};document.body.appendChild(sc)})();
+</script>
 </body>
 </html>
