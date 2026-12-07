@@ -337,6 +337,8 @@ body.fresh .mpick,body.fresh>.app>.card,body.fresh .fab,body.fresh #status{displ
 .wopt i{font-style:normal;font-size:1.4118rem;color:var(--soft)}
 .wopt.primary{background:var(--brand);border-color:transparent;color:light-dark(#fff,#0F172A)}.wopt.primary small,.wopt.primary i{color:inherit;opacity:.95}
 .tile.primary{color:light-dark(#fff,#0F172A)!important}.tile.primary small{color:inherit!important;opacity:.95}
+/* dark mode: dark text on the bright teal and pink buttons, so they keep enough contrast */
+:root :is(.scan,.fab,.abadge,.airow.on .tick,.hicon,.del.arm,.crow .cdel.arm){color:light-dark(#fff,#0F172A)}
 .wfoot{margin:8px 0 0;text-align:center;font-size:0.8235rem;color:var(--soft)}
 .wai{margin:16px 0 4px}.wsub{margin:0 0 8px;font-weight:700;font-size:0.9412rem}.wopt b .pbadge{margin-left:4px;vertical-align:2px}.wfoot .link{font-size:0.8235rem;padding:0 2px}
 .coachBtn{position:fixed;z-index:5;left:max(18px,calc((100vw - 560px)/2 + 18px));bottom:calc(25px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;background:var(--land);color:var(--brand);border:1.5px solid color-mix(in srgb,var(--brand) 35%,var(--line));box-shadow:0 6px 16px rgba(15,23,42,.14)}
@@ -3177,7 +3179,7 @@ function renderGoals(){
   goals=all.filter(x=>x.kind==='goal').sort((a,b)=>(a.created||0)-(b.created||0));
   $('#goalList').innerHTML=goals.length?'':'<div class="empty"><b>Saving for something?</b>A holiday, a new phone or a rainy-day fund. Add a goal and SteadyCent will track how close you are and suggest how much to put aside.</div>';
   if(goals.length)$('#goalList').innerHTML=goals.map(g=>{const s=gSaved(g),t=Number(g.target)||0,pc=t?Math.min(100,Math.max(0,s/t*100)):0;
-    return `<button class="row goal" data-goal="${esc(g.id)}"><span class="badge" style="background:var(--less)">${esc((g.name||'?').trim().charAt(0).toUpperCase())}</span><span class="t"><span>${esc(g.name)}</span><small>${esc(money0(s))} of ${esc(money0(t))} · ${Math.round(pc)}%${goalPlan(g)?' · '+esc(goalPlan(g)):''}</small><span class="gbar"><i class="${pc>=100?'done':''}" style="width:${pc}%"></i></span></span></button>`}).join('');
+    return `<button class="row goal" data-goal="${esc(g.id)}"><span class="badge" style="background:var(--good);color:var(--land)">${esc((g.name||'?').trim().charAt(0).toUpperCase())}</span><span class="t"><span>${esc(g.name)}</span><small>${esc(money0(s))} of ${esc(money0(t))} · ${Math.round(pc)}%${goalPlan(g)?' · '+esc(goalPlan(g)):''}</small><span class="gbar"><i class="${pc>=100?'done':''}" style="width:${pc}%"></i></span></span></button>`}).join('');
   const tS=goals.reduce((s,g)=>s+gSaved(g),0),tT=goals.reduce((s,g)=>s+(Number(g.target)||0),0);
   $('#goalSum').textContent=goals.length?money0(tS)+' saved of '+money0(tT):'';
   const lo=loState();$('#loBox').hidden=!lo.show;
@@ -3227,7 +3229,7 @@ function openLo(){
   lChips();const g=goals.find(x=>x.id===lGoal),rem=Math.max(0,(Number(g.target)||0)-gSaved(g));
   $('#lAmt').value=(rem?Math.min(lo.left,rem):lo.left).toFixed(2);$('#lshade').classList.add('open');
 }
-function lChips(){$('#lGoals').innerHTML=goals.map(g=>`<button type="button" class="chip" data-g="${esc(g.id)}" aria-pressed="${g.id===lGoal}" style="${g.id===lGoal?'background:var(--less);color:#fff;border-color:transparent':''}">${esc(g.name)}</button>`).join('')}
+function lChips(){$('#lGoals').innerHTML=goals.map(g=>`<button type="button" class="chip" data-g="${esc(g.id)}" aria-pressed="${g.id===lGoal}" style="${g.id===lGoal?'background:var(--good);color:var(--land);border-color:transparent':''}">${esc(g.name)}</button>`).join('')}
 $('#lGoals').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;lGoal=b.dataset.g;lChips()});
 $('#lsheet').addEventListener('submit',async e=>{
   e.preventDefault();const v=parseFloat($('#lAmt').value);if(!isFinite(v)||v<=0){$('#lAmt').focus();return}
